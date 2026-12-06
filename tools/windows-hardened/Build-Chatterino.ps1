@@ -6,7 +6,8 @@ param(
     [ValidateRange(1,128)]
     [int] $Jobs = 4,
     [string] $OutputRoot,
-    [string] $DependencyRoot
+    [string] $DependencyRoot,
+    [string] $BuildDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,11 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Toolchain.ps1"
 $variant = "master-hardened-qt$qtVersion"
 $packageName = $variant
-$build = Join-Path $output "build/$variant"
+$build = if ($BuildDirectory) {
+    [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
+} else {
+    Join-Path $output "build/$variant"
+}
 $deploy = Join-Path $output "dist/$variant"
 $logs = Join-Path $output "logs/$variant"
 New-Item -ItemType Directory -Force $build,$logs | Out-Null

@@ -247,3 +247,16 @@ Idle CPU was below 1% of one core in both versions at this sampling
 resolution (0.87% versus 0.00% medians); the apparent relative difference
 is not meaningful. The largest observed time difference was startup at
 about 23 ms. No speculative performance changes were introduced.
+
+## Upstream synchronization
+
+The custom master includes upstream Chatterino at
+`86d53607951e17f4ff90919de9fef75424d651ac`. The new embedding library is
+optional and stays disabled in the standard desktop build. No submodule
+or dependency pins changed, and the existing dependency patches still
+apply.
+
+Use `-BuildDirectory` with a separate `-OutputRoot` to rebuild from an
+existing application build directory while staging the package, symbols,
+and logs in a new location. Use the same `-BuildDirectory`,
+`-DependencyRoot`, and `-OutputRoot` for all stages of that build.
