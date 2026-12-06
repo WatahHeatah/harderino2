@@ -1,0 +1,14 @@
+{
+  "version": "0.5",
+  "requires": [
+    "zlib/1.4#f51abf05ab684e2283b6d4c1243b624f%1793979742.583",
+    "hunspell/1.7.2#ac679cd23fde91227abc627b2f83d1c1%1791375124.172",
+    "boost/1.86.0#78bd5be42f6cee6c859efae8352346c7%1790854192.835"
+  ],
+  "build_requires": [
+    "strawberryperl/5.32.1.1#8d114504d172cfea8ea1662d09b6333e%1751971032.423",
+    "nasm/2.16.01#31e26f2ee3c4346ecd347911bd126904%1745483323.489"
+  ],
+  "python_requires": [],
+  "config_requires": []
+}

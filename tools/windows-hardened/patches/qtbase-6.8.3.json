@@ -1,0 +1,17 @@
+{
+  "source": "qtbase-everywhere-src-6.8.3",
+  "patches": [
+    {
+      "file": "qtbase-zlib-msvc-crt-names.patch",
+      "sha256": "d6b4e1e98bc4e9afb28ade4e9935a1a7ba949b3e3d6f7514c3dd007ae7834af4",
+      "purpose": "Use the MSVC CRT spellings for the bundled zlib file operations so /sdl does not reject their deprecated aliases.",
+      "applicability": "Qt 6.8.3 qtbase, the bundled zlib 1.3.1 source, MSVC on Windows.",
+      "replacements": {
+        "src/3rdparty/zlib/src/gzguts.h": {
+          "before": "3f2e0a17f29d141033d0aa44cfc062b0faf955056b364fe203fc3877d255b571",
+          "after": "fbf79311661124523e3c932a167ad52507986fa9a3054c0e129ebe298316f987"
+        }
+      }
+    }
+  ]
+}
