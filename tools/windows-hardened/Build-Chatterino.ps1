@@ -111,7 +111,8 @@ try {
             "-DBoost_DIR=$conanOutput", "-DOPENSSL_ROOT_DIR=$ssl", '-DOPENSSL_USE_STATIC_LIBS=OFF',
             "-DOPENSSL_INCLUDE_DIR=$ssl/include", "-DOPENSSL_SSL_LIBRARY=$ssl/lib/libssl.lib",
             "-DOPENSSL_CRYPTO_LIBRARY=$ssl/lib/libcrypto.lib",
-            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
+            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
+            '-DCHATTERINO_REQUIRE_SEGMENT_HEAP=ON'
         )
         New-Item -ItemType Directory -Force "$build/bin" | Out-Null
         Get-ChildItem -LiteralPath "$ssl/bin" -Filter 'lib*-3-x64.dll' -File |
