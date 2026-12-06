@@ -77,16 +77,18 @@ if ($Stage -in 'All','OpenSSL') {
 }
 
 if ($Stage -in 'All','Qt') {
-    $qtArchives = [ordered]@{
-        qtbase = '56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80'
-        qtsvg = '35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438'
-        qtimageformats = '049bfb99845e4801672aca07c3c4fc4c140f932a3a33faa899419579e33ef1c8'
-    }
-    foreach ($module in $qtArchives.Keys) {
-        $name = "$module-everywhere-src-6.8.3"
+    foreach ($module in 'qtbase','qtsvg','qtimageformats') {
+        $name = "$module-everywhere-src-$qtVersion"
         $archive = Join-Path $downloads "$name.tar.xz"
-        Save-ReleaseAsset "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/$name.tar.xz" $archive
-        $manifest = if ($module -eq 'qtbase') { "$PSScriptRoot/patches/qtbase-6.8.3.json" }
-        Prepare-Source $name $archive $qtArchives[$module] $manifest
+        $url = "$($qtPin.DownloadBase)/$name.tar.xz"
+        Save-ReleaseAsset "$url.sha256" "$archive.sha256"
+        $published = [regex]::Match((Get-Content "$archive.sha256" -Raw), '(?i)\b[0-9a-f]{64}\b').Value
+        if ($published -ne $qtPin.Modules[$module]) {
+            throw "Published Qt SHA-256 does not match the pin for $name."
+        }
+        Save-ReleaseAsset $url $archive
+        $manifest = Join-Path $PSScriptRoot "patches/$module-$qtVersion.json"
+        if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { $manifest = $null }
+        Prepare-Source $name $archive $qtPin.Modules[$module] $manifest
     }
 }

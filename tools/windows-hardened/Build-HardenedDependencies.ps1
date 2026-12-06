@@ -19,7 +19,11 @@ $previousEnvironment = Get-ProcessEnvironment
 
 function Invoke-DependencyCommand {
     param([string] $Tool, [string[]] $Arguments, [string] $Log)
-    $path = Join-Path $hardLogs $Log
+    $logRoot = if ($Log -match '^qt(base|svg|imageformats)-') {
+        Join-Path $dependencyRoot "logs/qt-$qtVersion"
+    } else { $hardLogs }
+    New-Item -ItemType Directory -Force $logRoot | Out-Null
+    $path = Join-Path $logRoot $Log
     Write-Host "$Tool $($Arguments -join ' ')"
     & $Tool @Arguments 2>&1 | Out-File -LiteralPath $path -Width 32768
     if ($LASTEXITCODE -ne 0) {
@@ -39,7 +43,6 @@ try {
         }
         & "$PSScriptRoot/Initialize-HardenedSources.ps1" -Stage $sourceStage -DependencyRoot $dependencyRoot
     }
-    $qt = Join-Path $hard 'qt'
     $sources = Join-Path $hard 'sources/working'
     $work = Join-Path $hard 'b'
     New-Item -ItemType Directory -Force $work | Out-Null
@@ -52,11 +55,14 @@ try {
         $sslHeaders = Join-Path $hard "$openSslName/include"
         if (-not (Test-Path "$sslHeaders/openssl/opensslv.h")) { throw 'Build the pinned OpenSSL before rebuilding Qt.' }
         $qtOpts = @(
-            "-DCMAKE_MAKE_PROGRAM=$ninja", "-DCMAKE_INSTALL_PREFIX=$qt", '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release'
-        ) + $hardCmakeFlags
+            "-DCMAKE_MAKE_PROGRAM=$ninja", "-DCMAKE_INSTALL_PREFIX=$qt", '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release',
+            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
+        ) + ($hardCmakeFlags | ForEach-Object {
+            if ($_ -match '^-DCMAKE_(EXE|SHARED|MODULE)_LINKER_FLAGS=') { "$_ /LARGEADDRESSAWARE" } else { $_ }
+        })
         foreach ($module in 'qtbase','qtsvg','qtimageformats') {
-            $src = Join-Path $sources "$module-everywhere-src-6.8.3"
-            $out = Join-Path $work $module
+            $src = Join-Path $sources "$module-everywhere-src-$qtVersion"
+            $out = Join-Path $qtWork $module
             $argsForModule = if ($module -eq 'qtbase') {
                 @('-DINPUT_openssl=runtime', "-DOPENSSL_INCLUDE_DIR=$sslHeaders",
                   '-DQT_BUILD_EXAMPLES=OFF', '-DQT_BUILD_TESTS=ON', '-DQT_BUILD_TESTS_BY_DEFAULT=OFF')

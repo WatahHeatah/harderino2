@@ -1,0 +1,214 @@
+diff --git a/include/IrcCore/irc.h b/include/IrcCore/irc.h
+--- a/include/IrcCore/irc.h
++++ b/include/IrcCore/irc.h
+@@ -42,7 +42,6 @@
+     Q_PROPERTY(bool secureSupported READ isSecureSupported CONSTANT)
+     Q_PROPERTY(QStringList supportedSaslMechanisms READ supportedSaslMechanisms CONSTANT)
+     Q_PROPERTY(QStringList supportedCapabilities READ supportedCapabilities CONSTANT)
+-    Q_ENUMS(Color DataRole SortMethod Code)
+ 
+ public:
+     Q_INVOKABLE static QString version();
+@@ -74,6 +73,7 @@
+         Gray = 14,
+         LightGray = 15
+     };
++    Q_ENUM(Color)
+ 
+     enum DataRole {
+         UserRole = Qt::UserRole,
+@@ -84,6 +84,7 @@
+         ModeRole,
+         TitleRole
+     };
++    Q_ENUM(DataRole)
+ 
+     enum SortMethod {
+         SortByHand,
+@@ -91,6 +92,7 @@
+         SortByTitle,
+         SortByActivity
+     };
++    Q_ENUM(SortMethod)
+ 
+     enum Code {
+         RPL_WELCOME = 1,
+@@ -539,6 +541,7 @@
+         ERR_TEXTTOOSHORT = 983,
+         ERR_NUMERIC_ERR = 999
+     };
++    Q_ENUM(Code)
+ };
+ 
+ #ifndef QT_NO_DEBUG_STREAM
+diff --git a/include/IrcCore/irccommand.h b/include/IrcCore/irccommand.h
+--- a/include/IrcCore/irccommand.h
++++ b/include/IrcCore/irccommand.h
+@@ -48,7 +48,6 @@
+     Q_PROPERTY(IrcNetwork* network READ network)
+     Q_PROPERTY(QStringList parameters READ parameters WRITE setParameters)
+     Q_PROPERTY(Type type READ type WRITE setType)
+-    Q_ENUMS(Type)
+ 
+ public:
+     enum Type {
+@@ -87,6 +86,7 @@
+         Whowas,
+         Monitor
+     };
++    Q_ENUM(Type)
+ 
+     explicit IrcCommand(QObject* parent = nullptr);
+     ~IrcCommand() override;
+diff --git a/include/IrcCore/ircconnection.h b/include/IrcCore/ircconnection.h
+--- a/include/IrcCore/ircconnection.h
++++ b/include/IrcCore/ircconnection.h
+@@ -73,7 +73,6 @@
+     Q_PROPERTY(QVariantMap ctcpReplies READ ctcpReplies WRITE setCtcpReplies NOTIFY ctcpRepliesChanged)
+     Q_PROPERTY(IrcNetwork* network READ network CONSTANT)
+     Q_PROPERTY(IrcProtocol* protocol READ protocol WRITE setProtocol)
+-    Q_ENUMS(Status)
+ 
+ public:
+     explicit IrcConnection(QObject* parent = nullptr);
+@@ -123,6 +122,7 @@
+         Closed,
+         Error
+     };
++    Q_ENUM(Status)
+     Status status() const;
+     bool isActive() const;
+     bool isConnected() const;
+diff --git a/include/IrcCore/ircmessage.h b/include/IrcCore/ircmessage.h
+--- a/include/IrcCore/ircmessage.h
++++ b/include/IrcCore/ircmessage.h
+@@ -63,8 +63,6 @@
+     Q_PROPERTY(QString account READ account)
+     Q_PROPERTY(QStringList parameters READ parameters WRITE setParameters)
+     Q_PROPERTY(QDateTime timeStamp READ timeStamp WRITE setTimeStamp)
+-    Q_ENUMS(Type Flag)
+-    Q_FLAGS(Flags)
+ 
+ public:
+     enum Type {
+@@ -94,6 +92,7 @@
+         HostChange,
+         Batch
+     };
++    Q_ENUM(Type)
+ 
+     enum Flag {
+         None = 0x00,
+@@ -103,7 +102,9 @@
+         Playback = 0x08,
+         Implicit = 0x10
+     };
++    Q_ENUM(Flag)
+     Q_DECLARE_FLAGS(Flags, Flag)
++    Q_FLAG(Flags)
+ 
+     Q_INVOKABLE explicit IrcMessage(IrcConnection* connection);
+     ~IrcMessage() override;
+@@ -341,7 +342,6 @@
+     Q_PROPERTY(QStringList arguments READ arguments)
+     Q_PROPERTY(bool reply READ isReply)
+     Q_PROPERTY(Kind kind READ kind)
+-    Q_ENUMS(Kind)
+ 
+ public:
+     Q_INVOKABLE explicit IrcModeMessage(IrcConnection* connection);
+@@ -353,6 +353,7 @@
+     bool isReply() const;
+ 
+     enum Kind { Channel, User };
++    Q_ENUM(Kind)
+     Kind kind() const;
+ 
+     bool isValid() const override;
+diff --git a/include/IrcCore/ircnetwork.h b/include/IrcCore/ircnetwork.h
+--- a/include/IrcCore/ircnetwork.h
++++ b/include/IrcCore/ircnetwork.h
+@@ -53,8 +53,6 @@
+     Q_PROPERTY(QStringList requestedCapabilities READ requestedCapabilities WRITE setRequestedCapabilities NOTIFY requestedCapabilitiesChanged)
+     Q_PROPERTY(QStringList activeCapabilities READ activeCapabilities NOTIFY activeCapabilitiesChanged)
+     Q_PROPERTY(bool skipCapabilityValidation READ skipCapabilityValidation WRITE setSkipCapabilityValidation NOTIFY skipCapabilityValidationChanged)
+-    Q_ENUMS(Limit ModeType)
+-    Q_FLAGS(ModeTypes)
+ 
+ public:
+     ~IrcNetwork() override;
+@@ -81,7 +79,9 @@
+         TypeD    = 0x8,
+         AllTypes = 0xf
+     };
++    Q_ENUM(ModeType)
+     Q_DECLARE_FLAGS(ModeTypes, ModeType)
++    Q_FLAG(ModeTypes)
+ 
+     Q_INVOKABLE QStringList channelModes(IrcNetwork::ModeTypes types) const;
+ 
+@@ -95,6 +95,7 @@
+         ModeCount,
+         MonitorCount
+     };
++    Q_ENUM(Limit)
+ 
+     Q_INVOKABLE int numericLimit(IrcNetwork::Limit limit) const;
+ 
+diff --git a/include/IrcUtil/irccommandparser.h b/include/IrcUtil/irccommandparser.h
+--- a/include/IrcUtil/irccommandparser.h
++++ b/include/IrcUtil/irccommandparser.h
+@@ -47,7 +47,6 @@
+     Q_PROPERTY(QStringList channels READ channels WRITE setChannels NOTIFY channelsChanged)
+     Q_PROPERTY(QString target READ target WRITE setTarget NOTIFY targetChanged)
+     Q_PROPERTY(bool tolerant READ isTolerant WRITE setTolerant NOTIFY tolerancyChanged)
+-    Q_FLAGS(Details)
+ 
+ public:
+     explicit IrcCommandParser(QObject* parent = nullptr);
+@@ -66,6 +65,7 @@
+         Visual = NoTarget | NoPrefix | NoEllipsis
+     };
+     Q_DECLARE_FLAGS(Details, Detail)
++    Q_FLAG(Details)
+ 
+     Q_INVOKABLE QString syntax(const QString& command, Details details = Visual) const;
+ 
+diff --git a/include/IrcUtil/irccompleter.h b/include/IrcUtil/irccompleter.h
+--- a/include/IrcUtil/irccompleter.h
++++ b/include/IrcUtil/irccompleter.h
+@@ -46,7 +46,6 @@
+     Q_PROPERTY(QString suffix READ suffix WRITE setSuffix NOTIFY suffixChanged)
+     Q_PROPERTY(IrcBuffer* buffer READ buffer WRITE setBuffer NOTIFY bufferChanged)
+     Q_PROPERTY(IrcCommandParser* parser READ parser WRITE setParser NOTIFY parserChanged)
+-    Q_ENUMS(Direction)
+ 
+ public:
+     explicit IrcCompleter(QObject* parent = nullptr);
+@@ -56,6 +55,7 @@
+         Forward,
+         Backward
+     };
++    Q_ENUM(Direction)
+ 
+     QString suffix() const;
+     IrcBuffer* buffer() const;
+diff --git a/include/IrcUtil/irctextformat.h b/include/IrcUtil/irctextformat.h
+--- a/include/IrcUtil/irctextformat.h
++++ b/include/IrcUtil/irctextformat.h
+@@ -50,7 +50,6 @@
+     Q_PROPERTY(QString plainText READ plainText)
+     Q_PROPERTY(QString html READ html)
+     Q_PROPERTY(QList<QUrl> urls READ urls)
+-    Q_ENUMS(SpanFormat)
+ 
+ public:
+     explicit IrcTextFormat(QObject* parent = nullptr);
+@@ -62,6 +61,7 @@
+     void setUrlPattern(const QString& pattern);
+ 
+     enum SpanFormat { SpanStyle, SpanClass };
++    Q_ENUM(SpanFormat)
+ 
+     SpanFormat spanFormat() const;
+     void setSpanFormat(SpanFormat format);

@@ -1,9 +1,9 @@
 # Invoked after the per-image audit. Ninja and OpenSSL retain complementary evidence.
 $roots = [ordered]@{
     chatterino = $build
-    qtbase = Join-Path $hard 'b/qtbase'
-    qtsvg = Join-Path $hard 'b/qtsvg'
-    qtimageformats = Join-Path $hard 'b/qtimageformats'
+    qtbase = Join-Path $qtWork 'qtbase'
+    qtsvg = Join-Path $qtWork 'qtsvg'
+    qtimageformats = Join-Path $qtWork 'qtimageformats'
 }
 foreach ($package in Get-ChildItem -LiteralPath "$hard/conan-cache/p/b" -Directory) {
     $dir = Join-Path $package.FullName 'b/build/Release'

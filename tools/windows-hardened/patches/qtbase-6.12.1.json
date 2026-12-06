@@ -1,0 +1,22 @@
+{
+  "source": "qtbase-everywhere-src-6.12.1",
+  "patches": [
+    {
+      "file": "qtbase-libpng-msvc-unsigned-stride.patch",
+      "sha256": "9fb7cef7889f86abc3dbeb143668a152e239b956e88a2c3f849a1d4c9e5f284d",
+      "purpose": "Replace unsigned unary negation with equivalent modular subtraction for MSVC /sdl. Preserve INT32_MIN handling and bounds checks.",
+      "applicability": "QtBase 6.12.1 bundled libpng 1.6.59 on MSVC.",
+      "upstream": "https://skia.googlesource.com/third_party/libpng/+/cf924707383f619ef3c85a8f95e512bd4d7346a4",
+      "replacements": {
+        "src/3rdparty/libpng/pngread.c": {
+          "before": "8ff4bfc0218fb9f712ab5940baeb546b3bbf64abce4038572944716d5520fec8",
+          "after": "873b15fa1c084c7dc69af3ab4a004ffb70c170f21a15639e783beefc89e73795"
+        },
+        "src/3rdparty/libpng/pngwrite.c": {
+          "before": "85533196464e11d7ee4602fc19c887bd3923636cff7c44c8c0dab97624a17797",
+          "after": "1520c681f4a8304683536881d44fdc9b34d842d6fd944b07107f0b5de805f579"
+        }
+      }
+    }
+  ]
+}

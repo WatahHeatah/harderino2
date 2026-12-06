@@ -37,8 +37,8 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/windows-x64-openssl-3.5.10/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/windows-x64-openssl-3.5.10/`, and the build and
+`.hardened/dist/master-hardened-qt6.12.1/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-hardened-qt6.12.1/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
@@ -52,7 +52,7 @@ same dependency root.
 | Component | Version and configuration |
 | --- | --- |
 | Compiler | MSVC v143 14.44, x64 Release, dynamic CRT. Verified with MSVC 19.44.35230, SDK 10.0.28000.0, CMake 4.3.1 and Ninja 1.13.2. |
-| Qt | 6.8.3 qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend loads the shared runtime. |
+| Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
 | Conan | 2.28.1. Boost 1.86.0 headers, zlib 1.4 and Hunspell 1.7.2 static libraries from locked recipes in a separate cache. Hunspell is available for optional spellcheck. |
 | OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, Jom 1.1.7. |
@@ -85,19 +85,165 @@ using a Windows-only PATH. These checks cover build configuration,
 packaging, and runtime mitigations. They do not constitute a general
 application security certification.
 
-See [dependency patch policy](patches/README.md) for the Qt zlib patch and
-the procedure for future third-party source changes.
+See the [dependency patch policy](patches/README.md) for the active QtBase and
+LibCommuni patches, the historical Qt zlib patch, and future source changes.
 
-## Initial verification
+## Qt 6.12.1 upgrade
 
-The Windows x64 Release build passed 780 CTests and six EventSub Python
-tests. The standalone portable package had no unresolved DLL imports
-and loaded its own OpenSSL 3.5.10 DLLs. Windows reported active process CFG
-and hardware shadow stacks. Audit coverage included 34 deployed PE images.
+The upstream Chatterino source and submodule pins remain at the verified
+baseline. This upgrade starts from fork commit
+`e9cca5a58514a734185cf9e76a1697f64d3e62a1` and retains its Segment Heap
+configuration. The Qt SDK is installed under `deps/hardened/qt-6.12.1/`.
+Qt build trees live under `deps/hardened/b/qt-6.12.1/`, separate from
+the earlier Qt installation and build trees. The application config
+refuses a Qt SDK whose reported version differs from the pin.
 
-An empty tool and Conan cache was verified separately. The Qt patch was
-applied and checked against a pristine 6.8.3 archive, then its bundled
-zlib target compiled with the hardened flags. The OpenSSL source archive
-passed SHA-256 and signature verification. Application verification reused
-the existing audited Qt and OpenSSL binaries. It did not require a second
-full build of those libraries.
+When reusing the existing verified OpenSSL and Conan dependencies, run
+`Build-HardenedDependencies.ps1 -Stage Qt` to rebuild only the three Qt
+modules. The sources come from the
+[official Qt 6.12.1 open-source module archives](https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/).
+[HardenedQt.psd1](HardenedQt.psd1) records the three SHA-256 pins. Setup
+checks each official checksum sidecar and verifies the archive before
+preparing separate pristine and working trees. No detached signatures
+were listed for these three module files or available at their release
+URLs.
+
+QtBase's bundled zlib compiles from the released 1.4 source with SDL.
+The historical Qt 6.8.3 zlib patch is outside the active 6.12.1 manifest.
+The unmodified build reached a libpng C4146 failure in the signed-stride
+handling added before libpng 1.6.59. The [QtBase patch manifest](patches/qtbase-6.12.1.json)
+pins the two-line upstream fix that changes unsigned unary negation to
+equivalent unsigned subtraction. It preserves negative-stride support,
+including the minimum signed value, and leaves the bounds checks intact.
+No new warning suppression is introduced.
+[Upstream libpng fix](https://skia.googlesource.com/third_party/libpng/+/cf924707383f619ef3c85a8f95e512bd4d7346a4)
+
+The pinned LibCommuni commit remains
+`9dc0de7c91d362abc431f680dd94e81eadf41622`. Qt 6.12 marks `Q_ENUMS` and
+`Q_FLAGS` deprecated in MSVC, and SDL treats C4995 as an error.
+The [LibCommuni patch manifest](patches/libcommuni-qt6.12.json) migrates
+the declarations to `Q_ENUM` and `Q_FLAG` while preserving the enum
+and flag types and their values. The hardened build archives the
+verified Git tree, applies the patch to a separate build copy, and
+directs CMake to that copy. The submodule checkout stays pristine.
+
+### Bundled dependency inventory
+
+Versions below come from the three archives' Qt attribution metadata.
+The QtBase configuration selects its bundled zlib, PCRE2, FreeType,
+HarfBuzz, PNG, JPEG and SQLite. Bundled inventory and deployed DLLs are
+different scopes. For example, the application package does not need
+Qt's SQLite driver. Qt 6.12.1 is still supported on Windows x64/MSVC 2022.
+[Qt Windows support](https://doc.qt.io/qt-6.12/windows.html)
+
+| Bundled component | Qt 6.8.3 | Qt 6.12.1 |
+| --- | --- | --- |
+| zlib | 1.3.1 | 1.4 |
+| PCRE2 and SLJIT | 10.45 | 10.49 |
+| FreeType | 2.13.3 | 2.15.0 |
+| HarfBuzz | 10.4.0 | 15.1.0 |
+| libpng | 1.6.47 | 1.6.59 |
+| libjpeg-turbo | 3.1.0 | 3.2.1 |
+| libwebp | 1.5.0 | 1.6.0 |
+| libtiff | 4.7.0 | 4.7.2 |
+| MD4C | 0.5.2 | 0.6.0 |
+| TinyCBOR | 0.6.1 | 7.1 |
+| DoubleConversion | 3.3.0 | 3.4.0 |
+| SQLite | 3.49.1 | 3.54.1 |
+| D3D12 Memory Allocator | revision f128d39 | 3.1.0 |
+| Vulkan Memory Allocator | 3.0.1 | 3.3.0 |
+| Emoji Segmenter | absent | 0.4.0 |
+
+Pixman, the BLAKE2 reference revision and the DejaVu fonts retain their
+reported versions. The new Wayland protocol sources in QtBase are
+inactive for this Windows build. The old IAccessible2 1.3.0 IDL attribution is absent in Qt 6.12.1. Qt's GIF, ICO and other built-in/plugin
+handlers follow their owning Qt module version. No additional Qt module
+was installed.
+
+The Qt 6.9 notes cover Windows emoji/font rendering and graphics
+scheduling. Qt 6.10 introduces new Qt Network APIs. Qt 6.11 adds Windows
+CMake manifest support, and Qt 6.12 extends its manifest controls, GUI
+and TLS APIs. The build continues to use the existing Chatterino CMake
+and OpenSSL paths. [Qt 6.9](https://doc.qt.io/qt-6/whatsnew69.html) ·
+[Qt 6.10](https://doc.qt.io/qt-6/whatsnew610.html) ·
+[Qt 6.11](https://doc.qt.io/qt-6/whatsnew611.html) ·
+[Qt 6.12](https://doc.qt.io/qt-6.12/whatsnew612.html)
+
+The patch-release notes list security fixes for QtBase and QtSVG,
+including CVE-2026-116337, CVE-2026-95611 and CVE-2026-126606.
+libpng 1.6.59 also addresses CVE-2026-46675. These are upstream
+release claims and do not establish absence of other vulnerabilities.
+[Qt 6.12.1 release notes](https://code.qt.io/cgit/qt/qtreleasenotes.git/about/qt/6.12.1/release-note.md) ·
+[libpng release information](https://www.libpng.org/pub/png/libpng.html)
+
+### Verified build and tests
+
+The Qt 6.12.1 Release build and the application compiled and linked with
+MSVC v143, Ninja, the dynamic Release CRT, and the pinned OpenSSL 3.5.10.
+The OpenSSL and Conan builds were reused. The bundled Qt third-party
+attribution inventory changed in 18 versioned entries; 29 entries were
+added, chiefly platform metadata unused by this Windows build, and one
+attribution entry was removed. The full comparison is generated privately
+from the two sets of verified Qt source archives.
+
+On 2026-12-06, the complete Chatterino CTest run passed 780/780 cases,
+and EventSub pytest passed 6/6. Selected upstream Qt regression targets
+passed 10/10 in QtBase with the offscreen platform plugin, 2/2 with the
+native Windows plugin, 5/5 in QtSVG, and 5/5 in Qt Image Formats. These
+cover QtCore, QtNetwork/TLS, font metrics, QtWidgets, image read/write,
+animation, SVG, codecs, and Windows window class registration. The first
+offscreen font-metrics attempt fast-failed; the native Windows plugin run
+passed, and the automated test stage selects that platform for this test.
+The entire Qt test corpus was not run.
+
+A fresh portable application copy started with a Windows-only `PATH` and
+loaded the packaged Qt 6.12.1 modules and OpenSSL 3.5.10 DLLs. A separate
+portable run loaded a synthetic custom theme, a two-tab layout, and
+1.25 scaling, then exited normally. Local fixtures verified matching
+certificate HTTPS under TLS 1.2 and TLS 1.3, rejection of an untrusted
+chain and a DNS certificate used for an IP address, and successful secure
+WebSocket echo from the application under TLS 1.2 and TLS 1.3. With a
+server limited to `X25519MLKEM768`, both the Qt HTTPS path and the
+application WebSocket path negotiated the hybrid group. Both fell back to
+classical `X25519` against a classical-only server. These tests use local
+synthetic certificates and no service credentials; they do not assert
+certificate rejection behavior for the application WebSocket path or
+connectivity to external services.
+
+The compiler-command audit inspected 2,497 commands and found no missing
+required or prohibited switches. The COFF audit covered 5,640 native
+objects and archives, including CFG call instrumentation, function ID
+metadata, EH continuation metadata where applicable, and stack cookie
+references. All 22 packaged Qt images and the application have CFG, CET,
+ASLR, high-entropy ASLR, DEP, and large-address flags, with eligible CFG
+and EH continuation metadata. The two OpenSSL DLLs retain the documented
+CFG/EH continuation exceptions; Microsoft-supplied components retain
+their vendor configuration. A running application reported CFG and user
+shadow stacks enabled on the test machine; strict shadow-stack mode was
+not active. A Windows-only DLL import audit found no missing imports.
+The embedded manifest contains exactly one `heapType` element with value
+`SegmentHeap` in the Microsoft 2020 WindowsSettings namespace.
+
+### Representative performance
+
+The Qt 6.8.3 and Qt 6.12.1 packages used the same Chatterino source,
+Segment Heap setting, compiler configuration, and local fixtures. After
+one warm-up, seven alternating paired measurements used fresh portable
+application copies. Medians are below; shorter times and smaller memory
+values are better. Text and image timing uses a fixed local Qt workload
+at 1.25 scaling, including PNG, JPEG, WebP, SVG, TIFF, and GIF frames.
+
+| Metric | Qt 6.8.3 | Qt 6.12.1 | Change |
+| --- | ---: | ---: | ---: |
+| Window startup | 371 ms | 395 ms | +6.3% |
+| Idle working set | 73.77 MiB | 74.63 MiB | +1.2% |
+| Idle private memory | 33.48 MiB | 33.55 MiB | +0.2% |
+| Text layout/render workload | 247.16 ms | 251.93 ms | +1.9% |
+| Image decode workload | 25.69 ms | 27.07 ms | +5.3% |
+| GIF animation workload | 59.49 ms | 59.20 ms | -0.5% |
+| Packaged deployment | 66.18 MiB | 71.79 MiB | +8.5% |
+
+Idle CPU was below 1% of one core in both versions at this sampling
+resolution (0.87% versus 0.00% medians); the apparent relative difference
+is not meaningful. The largest observed time difference was startup at
+about 23 ms. No speculative performance changes were introduced.

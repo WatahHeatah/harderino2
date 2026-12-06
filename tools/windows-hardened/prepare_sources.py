@@ -92,6 +92,7 @@ def prepare(args):
                     if sha256(candidate / name) != hashes["before"]:
                         raise ValueError(f"Patch preimage mismatch: {patch}: {name}")
                 apply = ["git", "-c", "core.autocrlf=false", "-c", "apply.ignoreWhitespace=no",
+                         "-c", "core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol",
                          "apply", "--whitespace=error"]
                 subprocess.run([*apply, "--check", str(patch)], cwd=candidate, env=git_env, check=True)
                 subprocess.run([*apply, str(patch)], cwd=candidate, env=git_env, check=True)

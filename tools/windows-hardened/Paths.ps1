@@ -4,3 +4,7 @@ $dependencyRoot = if ($DependencyRoot) { [IO.Path]::GetFullPath($DependencyRoot,
 $deps = Join-Path $dependencyRoot 'deps'
 $downloads = Join-Path $dependencyRoot 'downloads'
 $python = Join-Path $deps 'python-3.12.10/tools/python.exe'
+$qtPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedQt.psd1"
+$qtVersion = $qtPin.Version
+$qt = Join-Path $deps "hardened/qt-$qtVersion"
+$qtWork = Join-Path $deps "hardened/b/qt-$qtVersion"

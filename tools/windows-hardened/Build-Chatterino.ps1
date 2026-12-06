@@ -13,8 +13,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
-$variant = "windows-x64-openssl-$($pin.Version)"
+$variant = "master-hardened-qt$qtVersion"
 $packageName = $variant
 $build = Join-Path $output "build/$variant"
 $deploy = Join-Path $output "dist/$variant"
@@ -38,10 +37,10 @@ function Invoke-Checked {
     }
 }
 
-$QtRoot = Join-Path $deps 'hardened/qt'
+$QtRoot = $qt
 $qtBin = Join-Path $QtRoot 'bin'
 if (-not (Test-Path "$qtBin/windeployqt.exe")) {
-    throw 'Build the pinned hardened dependencies first.'
+    throw "Build the pinned hardened Qt $qtVersion first."
 }
 $Hardened = $true
 $savedEnvironment = Get-ProcessEnvironment
@@ -67,6 +66,10 @@ try {
     $env:Path = "$qtBin;$(Split-Path $cmake);$(Split-Path $ninja);$(Split-Path $python);$env:Path"
 
     if ($Stage -in 'Configure','All') {
+        $installedQtVersion = & "$qtBin/qmake.exe" -query QT_VERSION
+        if ($LASTEXITCODE -ne 0 -or $installedQtVersion -ne $qtVersion) {
+            throw "The hardened Qt SDK does not match pinned version $qtVersion."
+        }
         $branch = & git -C $source rev-parse HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not read checkout commit.' }
         $submodules = & git -C $source submodule status --recursive
@@ -74,6 +77,7 @@ try {
             throw 'Initialize and align all submodules before configuring.'
         }
         $submodules | Set-Content (Join-Path $logs 'submodules.txt')
+        . "$PSScriptRoot/Prepare-LibCommuni.ps1"
         $conan = Join-Path $deps 'conan-2.28.1/Scripts/conan.exe'
         $compiler = (Get-Item (Get-Command cl.exe).Source).VersionInfo
         Copy-Item -LiteralPath "$conanOutput/msvc-v143.profile" -Destination "$build/conan.profile" -Force
@@ -90,7 +94,7 @@ try {
             "Ninja: $(& $ninja --version)"
             "$(& $python --version)"
             "$(& $conan --version)"
-            "Qt: $(& "$qtBin/qmake.exe" -query QT_VERSION)"
+            "Qt: $installedQtVersion"
         ) | Set-Content (Join-Path $logs 'versions.txt')
         $versionReport = Invoke-Checked "$ssl/bin/openssl.exe" @('version','-a')
         if (-not ($versionReport -match "^OpenSSL $([regex]::Escape($openSslPin.Version))\s")) {
@@ -112,7 +116,8 @@ try {
             "-DOPENSSL_INCLUDE_DIR=$ssl/include", "-DOPENSSL_SSL_LIBRARY=$ssl/lib/libssl.lib",
             "-DOPENSSL_CRYPTO_LIBRARY=$ssl/lib/libcrypto.lib",
             '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
-            '-DCHATTERINO_REQUIRE_SEGMENT_HEAP=ON'
+            '-DCHATTERINO_REQUIRE_SEGMENT_HEAP=ON',
+            "-DLIBCOMMUNI_ROOT_LIB_FOLDER=$communiBuildSource"
         )
         New-Item -ItemType Directory -Force "$build/bin" | Out-Null
         Get-ChildItem -LiteralPath "$ssl/bin" -Filter 'lib*-3-x64.dll' -File |
