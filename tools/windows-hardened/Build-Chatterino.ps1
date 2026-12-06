@@ -1,0 +1,131 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param(
+    [ValidateSet('Configure','Build','Deploy','Test','AstTest','Smoke','Audit','All')]
+    [string] $Stage = 'All',
+    [ValidateRange(1,128)]
+    [int] $Jobs = 4,
+    [string] $OutputRoot,
+    [string] $DependencyRoot
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+. "$PSScriptRoot/Paths.ps1"
+. "$PSScriptRoot/Toolchain.ps1"
+$pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
+$variant = "windows-x64-openssl-$($pin.Version)"
+$packageName = $variant
+$build = Join-Path $output "build/$variant"
+$deploy = Join-Path $output "dist/$variant"
+$logs = Join-Path $output "logs/$variant"
+New-Item -ItemType Directory -Force $build,$logs | Out-Null
+
+function Invoke-Checked {
+    param(
+        [string] $Executable,
+        [string[]] $Arguments,
+        [string] $Log
+    )
+
+    if ($Log) {
+        & $Executable @Arguments 2>&1 | Tee-Object -FilePath (Join-Path $logs $Log)
+    } else {
+        & $Executable @Arguments
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Executable exited with code $LASTEXITCODE. $Log"
+    }
+}
+
+$QtRoot = Join-Path $deps 'hardened/qt'
+$qtBin = Join-Path $QtRoot 'bin'
+if (-not (Test-Path "$qtBin/windeployqt.exe")) {
+    throw 'Build the pinned hardened dependencies first.'
+}
+$Hardened = $true
+$savedEnvironment = Get-ProcessEnvironment
+try {
+    Enter-MsvcEnvironment
+    . "$PSScriptRoot/HardenedFlags.ps1"
+    $ssl = Join-Path $hard $openSslName
+    $conanOutput = Join-Path $hard 'conan'
+    foreach ($artifact in "$ssl/bin/libssl-3-x64.dll","$ssl/bin/libcrypto-3-x64.dll",
+            "$ssl/include/openssl/opensslv.h","$ssl/lib/libssl.lib","$ssl/lib/libcrypto.lib",
+            "$QtRoot/lib/cmake/Qt6Svg/Qt6SvgConfig.cmake",
+            "$QtRoot/plugins/imageformats/qwebp.dll","$conanOutput/BoostConfig.cmake") {
+        if (-not (Test-Path -LiteralPath $artifact)) { throw "Missing hardened dependency: $artifact" }
+    }
+    $hardLinkerFlags += ' /LARGEADDRESSAWARE'
+    $hardCmakeFlags = @(
+        "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS $hardCompilerFlags",
+        "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc $hardCompilerFlags",
+        "-DCMAKE_EXE_LINKER_FLAGS=$hardLinkerFlags", "-DCMAKE_SHARED_LINKER_FLAGS=$hardLinkerFlags",
+        "-DCMAKE_MODULE_LINKER_FLAGS=$hardLinkerFlags"
+    )
+    $env:Path = "$ssl/bin;$env:Path"
+    $env:Path = "$qtBin;$(Split-Path $cmake);$(Split-Path $ninja);$(Split-Path $python);$env:Path"
+
+    if ($Stage -in 'Configure','All') {
+        $branch = & git -C $source rev-parse HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read checkout commit.' }
+        $submodules = & git -C $source submodule status --recursive
+        if ($LASTEXITCODE -ne 0 -or ($submodules -match '^[-+U]')) {
+            throw 'Initialize and align all submodules before configuring.'
+        }
+        $submodules | Set-Content (Join-Path $logs 'submodules.txt')
+        $conan = Join-Path $deps 'conan-2.28.1/Scripts/conan.exe'
+        $compiler = (Get-Item (Get-Command cl.exe).Source).VersionInfo
+        Copy-Item -LiteralPath "$conanOutput/msvc-v143.profile" -Destination "$build/conan.profile" -Force
+        Copy-Item -LiteralPath "$conanOutput/conan.lock" -Destination "$build/conan.lock" -Force
+        Copy-Item -LiteralPath "$PSScriptRoot/HardenedOpenSSL.psd1" -Destination "$build/openssl-source-lock.psd1" -Force
+        @(
+            "Commit: $branch"
+            "Git: $(& git --version)"
+            "MSVC: $($compiler.FileVersion)"
+            "Toolset: $env:VCToolsVersion"
+            "Windows SDK: $env:WindowsSDKVersion"
+            "Visual Studio: $vs"
+            "$(& $cmake --version | Select-Object -First 1)"
+            "Ninja: $(& $ninja --version)"
+            "$(& $python --version)"
+            "$(& $conan --version)"
+            "Qt: $(& "$qtBin/qmake.exe" -query QT_VERSION)"
+        ) | Set-Content (Join-Path $logs 'versions.txt')
+        $versionReport = Invoke-Checked "$ssl/bin/openssl.exe" @('version','-a')
+        if (-not ($versionReport -match "^OpenSSL $([regex]::Escape($openSslPin.Version))\s")) {
+            throw 'The hardened OpenSSL tool reports the wrong version.'
+        }
+        $versionReport | Add-Content (Join-Path $logs 'versions.txt')
+
+        $cmakeArgs = @(
+            '-S', $source, '-B', $build, '-G', 'Ninja',
+            '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTS=ON',
+            '-DCMAKE_C_COMPILER=cl.exe', '-DCMAKE_CXX_COMPILER=cl.exe',
+            "-DCMAKE_MAKE_PROGRAM=$ninja",
+            "-DPython3_EXECUTABLE=$python", '-DSKIP_JSON_GENERATION=ON',
+            '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'
+        )
+        $cmakeArgs += $hardCmakeFlags + @(
+            "-DCMAKE_PREFIX_PATH=$QtRoot;$conanOutput", "-DQt6_DIR=$QtRoot/lib/cmake/Qt6",
+            "-DBoost_DIR=$conanOutput", "-DOPENSSL_ROOT_DIR=$ssl", '-DOPENSSL_USE_STATIC_LIBS=OFF',
+            "-DOPENSSL_INCLUDE_DIR=$ssl/include", "-DOPENSSL_SSL_LIBRARY=$ssl/lib/libssl.lib",
+            "-DOPENSSL_CRYPTO_LIBRARY=$ssl/lib/libcrypto.lib",
+            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
+        )
+        New-Item -ItemType Directory -Force "$build/bin" | Out-Null
+        Get-ChildItem -LiteralPath "$ssl/bin" -Filter 'lib*-3-x64.dll' -File |
+            Copy-Item -Destination "$build/bin" -Force
+        $cmakeArgs += '-DSKIP_LUA_DEFINITIONS_GENERATION=ON'
+        Invoke-Checked $cmake $cmakeArgs 'configure.log'
+    }
+
+    if ($Stage -in 'Build','All') {
+        Invoke-Checked $cmake @('--build',$build,'--parallel',"$Jobs",'--verbose') 'build.log'
+    }
+    if ($Stage -in 'Deploy','Test','AstTest','Smoke','Audit','All') {
+        . "$PSScriptRoot/Verify-Chatterino.ps1"
+    }
+} finally {
+    Restore-ProcessEnvironment $savedEnvironment
+}

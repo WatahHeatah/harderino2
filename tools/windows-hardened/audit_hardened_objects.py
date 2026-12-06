@@ -1,0 +1,154 @@
+"""Inventory MSVC COFF mitigation sections and relocations in build outputs."""
+
+import argparse
+import csv
+import json
+import mmap
+import re
+import struct
+from collections import Counter
+from pathlib import Path
+
+
+BIGOBJ = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
+OPTIONS = re.compile(r"(?i)(?<!\S)[/-](gs-?|sdl-?|guard:cf-?|guard:ehcont-?|qspectre[^\s]*)\b-?")
+REQUIRED = {"gs", "sdl", "guard:cf", "guard:ehcont"}
+EVIDENCE = ("objects", "gfids", "ehcont", "cfg_calls", "stack_cookie_refs")
+
+
+def coff(data):
+    """Return per-object evidence. Archive headers and import stubs are skipped."""
+    if len(data) < 20:
+        return {}
+    if data[:4] == b"\x00\x00\xff\xff" and len(data) >= 56 and data[12:28] == BIGOBJ:
+        section_count, sym_offset, sym_count = struct.unpack_from("<III", data, 44)
+        header_size, sym_size = 56, 20
+    elif data[:2] == b"\x64\x86":
+        section_count = struct.unpack_from("<H", data, 2)[0]
+        sym_offset, sym_count = struct.unpack_from("<II", data, 8)
+        header_size, sym_size = 20, 18
+    else:
+        return {}
+
+    strings = sym_offset + sym_count * sym_size
+
+    def string_at(offset):
+        start = strings + offset
+        if start >= len(data):
+            return b""
+        end = data.find(b"\0", start)
+        return data[start:end] if end != -1 else b""
+
+    relocations = []
+    evidence = {"objects": 1}
+    for offset in range(header_size, header_size + section_count * 40, 40):
+        name = data[offset : offset + 8].rstrip(b"\0")
+        if name.startswith(b"/") and name[1:].isdigit():
+            name = string_at(int(name[1:]))
+        section_size, _, reloc_offset = struct.unpack_from("<III", data, offset + 16)
+        if section_size and name == b".gfids$y":
+            evidence["gfids"] = 1
+        if section_size and name == b".gehcont$y":
+            evidence["ehcont"] = 1
+        reloc_count = struct.unpack_from("<H", data, offset + 32)[0]
+        if reloc_offset and reloc_count and name.startswith(b".text"):
+            if reloc_count == 65535:
+                reloc_count = struct.unpack_from("<I", data, reloc_offset)[0] - 1
+                reloc_offset += 10
+            relocations.append((reloc_offset, reloc_count))
+
+    if not relocations or not sym_offset:
+        return evidence
+    cfg_symbols = {b"__guard_dispatch_icall_fptr", b"__guard_check_icall_fptr"}
+    gs_symbols = {b"__security_check_cookie", b"__security_cookie", b"__GSHandlerCheck"}
+    if not any(data.find(symbol, strings) != -1 for symbol in cfg_symbols | gs_symbols):
+        return evidence
+    for reloc_offset, reloc_count in relocations:
+        for offset in range(reloc_offset, reloc_offset + reloc_count * 10, 10):
+            index = struct.unpack_from("<I", data, offset + 4)[0]
+            start = sym_offset + index * sym_size
+            name = data[start : start + 8]
+            if name[:4] == b"\0\0\0\0":
+                name = string_at(struct.unpack_from("<I", name, 4)[0])
+            if name in cfg_symbols:
+                evidence["cfg_calls"] = 1
+            elif name in gs_symbols:
+                evidence["stack_cookie_refs"] = 1
+    return evidence
+
+
+def archive_members(archive):
+    if archive[:8] != b"!<arch>\n":
+        return
+    offset = 8
+    while offset + 60 <= len(archive):
+        size = int(archive[offset + 48 : offset + 58])
+        start = offset + 60
+        if archive[offset : offset + 2] not in (b"/ ", b"//"):
+            yield archive[start : start + size]
+        offset = start + size + size % 2
+
+
+def inspect(path):
+    with path.open("rb") as file:
+        if not path.stat().st_size:
+            return Counter()
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            if path.suffix == ".obj":
+                return Counter(coff(data))
+            counts = Counter()
+            for member in archive_members(data):
+                counts.update(coff(member))
+            return counts
+
+
+def output_csv(path, fields, rows):
+    with path.open("w", newline="", encoding="utf-8") as report:
+        writer = csv.DictWriter(report, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--logs", type=Path, required=True)
+    parser.add_argument("roots", type=Path, nargs="+")
+    args = parser.parse_args()
+    rows, commands, summaries = [], [], []
+    for root in args.roots:
+        group = Counter()
+        for path in sorted(root.rglob("*")):
+            if path.suffix not in (".lib", ".obj"):
+                continue
+            counts = inspect(path)
+            if counts:
+                kind = path.suffix[1:]
+                rows.append({"path": str(path), "kind": kind, **{key: counts[key] for key in EVIDENCE}})
+                if kind == "obj":
+                    group.update(counts)
+        summaries.append({"root": str(root), **{key: group[key] for key in EVIDENCE}})
+        database = root / "compile_commands.json"
+        if database.exists():
+            for item in json.loads(database.read_text(encoding="utf-8")):
+                if not item.get("output") or not (root / item["output"]).is_file():
+                    continue
+                flags = {flag.group(0).lower()[1:] for flag in OPTIONS.finditer(item["command"])}
+                if Path(item["file"]).suffix.lower() not in {".c", ".cc", ".cpp", ".cxx"}:
+                    continue
+                prohibited = {flag for flag in flags if flag.endswith("-") or flag.startswith("qspectre")}
+                commands.append({
+                    "root": str(root), "file": item["file"],
+                    "required_missing": " ".join(sorted(REQUIRED - flags)),
+                    "prohibited": " ".join(sorted(prohibited)),
+                })
+    output_csv(args.logs / "coff-evidence.csv", ("path", "kind", *EVIDENCE), rows)
+    output_csv(args.logs / "coff-summary.csv", ("root", *EVIDENCE), summaries)
+    output_csv(args.logs / "compiled-command-audit.csv",
+               ("root", "file", "required_missing", "prohibited"), commands)
+    print(f"Inspected {len(rows)} native objects and archives, and {len(commands)} built compiler commands.")
+    if any(row["prohibited"] or row["required_missing"] for row in commands):
+        raise SystemExit("Unexpected compiler options. See compiled-command-audit.csv.")
+
+
+if __name__ == "__main__":
+    main()
