@@ -1,7 +1,7 @@
 # Linux
 
 The distribution and Ubuntu container builds continue to use their
-packaged Qt and OpenSSL. See [TLS modernization](TLS_MODERNIZATION.md)
+packaged Qt and OpenSSL. See [TLS modernization](docs/TLS_MODERNIZATION.md)
 for behavior on earlier OpenSSL versions and alternative Qt TLS backends.
 
 For all dependencies below we use Qt 6. Our minimum supported version is Qt 5.15.2, but you are on your own.
