@@ -27,6 +27,12 @@
       ]
     },
     {
+      "name": "qtbase",
+      "default-features": false,
+      "features": ["windeployqt"],
+      "platform": "windows"
+    },
+    {
       "name": "qtimageformats",
       "default-features": false,
       "features": ["webp"]
