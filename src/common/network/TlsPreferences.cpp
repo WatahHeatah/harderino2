@@ -6,6 +6,7 @@
 
 #include "common/QLogging.hpp"
 
+#include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <QList>
 #include <QSslCipher>
@@ -52,6 +53,35 @@ const char *preferredGroups(long version)
     return version >= OPENSSL_3_5 ? HYBRID_GROUPS : CLASSICAL_GROUPS;
 }
 
+#if !defined(LIBRESSL_VERSION_NUMBER)
+bool tryGroups(SSL_CTX *context, const char *groups, const char *failure)
+{
+    // Keep unrelated errors and discard errors from this recoverable attempt.
+    const bool marked = ERR_set_mark() == 1;
+    const bool applied = SSL_CTX_set1_groups_list(context, groups) == 1;
+    if (!applied)
+    {
+        const auto error = ERR_peek_last_error();
+        char message[256] = {};
+        if (error != 0)
+        {
+            ERR_error_string_n(error, message, sizeof(message));
+        }
+        qCWarning(chatterinoNetwork)
+            << failure << (error != 0 ? message : "No OpenSSL error reported");
+    }
+    if (marked)
+    {
+        ERR_pop_to_mark();
+    }
+    else
+    {
+        ERR_clear_error();
+    }
+    return applied;
+}
+#endif
+
 std::string cipherList(const std::vector<std::string_view> &names)
 {
     std::string result;
@@ -96,11 +126,13 @@ void configureQtClientPreferences()
 void configureNativeClientPreferences(SSL_CTX *context)
 {
 #if !defined(LIBRESSL_VERSION_NUMBER)
-    if (SSL_CTX_set1_groups_list(context,
-                                 preferredGroups(OpenSSL_version_num())) != 1)
+    if (OpenSSL_version_num() < OPENSSL_3_5 ||
+        !tryGroups(context, HYBRID_GROUPS,
+                   "Could not set hybrid TLS groups; trying classical groups."))
     {
-        qCWarning(chatterinoNetwork)
-            << "Could not set OpenSSL TLS group preferences";
+        tryGroups(
+            context, CLASSICAL_GROUPS,
+            "Could not set classical TLS groups; keeping existing groups.");
     }
 #endif
 
