@@ -182,13 +182,16 @@ void TlsPreferences::SetUp()
     ASSERT_EQ(ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1), 1);
     ASSERT_NE(X509_gmtime_adj(X509_getm_notBefore(cert.get()), -60), nullptr);
     ASSERT_NE(X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600), nullptr);
-    auto *name = X509_get_subject_name(cert.get());
+    std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> name(
+        X509_NAME_new(), X509_NAME_free);
+    ASSERT_NE(name, nullptr);
     ASSERT_EQ(
         X509_NAME_add_entry_by_txt(
-            name, "CN", MBSTRING_ASC,
+            name.get(), "CN", MBSTRING_ASC,
             reinterpret_cast<const unsigned char *>("localhost"), -1, -1, 0),
         1);
-    ASSERT_EQ(X509_set_issuer_name(cert.get(), name), 1);
+    ASSERT_EQ(X509_set_subject_name(cert.get(), name.get()), 1);
+    ASSERT_EQ(X509_set_issuer_name(cert.get(), name.get()), 1);
     ASSERT_EQ(X509_set_pubkey(cert.get(), key.get()), 1);
     ASSERT_GT(X509_sign(cert.get(), key.get(), EVP_sha256()), 0);
 }
