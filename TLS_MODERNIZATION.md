@@ -80,6 +80,13 @@ group order, single initial share, preserved cipher sets, and local TLS
 reach the test logic because its host lacked `libclang.dll`. Older
 OpenSSL runtimes were not independently retested.
 
-The vcpkg dry runs with and without tests and benchmarks confirmed identical
-plans after removing the direct OpenSSL dependency. This verifies dependency
-resolution only. Linux and macOS runtime verification remains outstanding.
+**vcpkg contributor testing:** The Windows x64 Release build compiled all
+86 packages and the app, tests, and benchmarks with Qt 6.12.0 and OpenSSL
+3.5.10. All 789 CTests passed, including the same eight Qt and native TLS
+regressions with no skips. All six EventSub Python tests passed. Portable
+startup with a Windows-only PATH loaded the packaged Qt OpenSSL backend
+and OpenSSL DLLs. All 48 deployed executables and DLLs passed the import
+audit. See the [vcpkg Windows guide](BUILDING_ON_WINDOWS_WITH_VCPKG.md) for
+the toolchain, build commands, and the CMake compatibility note.
+
+Linux and macOS runtime verification remains outstanding.
