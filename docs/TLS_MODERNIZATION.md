@@ -6,13 +6,28 @@ lines. OpenSSL 3.5 adds hybrid ML-KEM groups for TLS 1.3. The
 The [vcpkg build](../BUILDING_ON_WINDOWS_WITH_VCPKG.md) uses OpenSSL 3.5.10
 and Qt 6.12.0, including Qt Base port revision 1.
 
+## Motivation
+
+The December 2, 2026 [NSA advisory announcement](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
+urges National Security Systems owners, operators, and vendors to accelerate
+their post-quantum transition. Its CNSA 2.0 requirements apply to National
+Security Systems. The same day's [joint industry statement](https://openai.com/index/joint-statement-post-quantum-cryptography/)
+backs faster migration to NIST post-quantum standards, and
+[AWS encourages customers to start or continue migrating](https://aws.amazon.com/blogs/security/accelerating-the-adoption-of-post-quantum-cryptography/).
+
+For TLS specifically, [Microsoft recommends starting with hybrid key exchange](https://techcommunity.microsoft.com/blog/microsoft-security-blog/preparing-for-a-post-quantum-future-with-tls-in-windows/4572619),
+and [Cloudflare has deployed hybrid key exchange and recommends X25519MLKEM768](https://developers.cloudflare.com/ssl/post-quantum-cryptography/).
+Upgrading Chatterino's TLS dependencies and preferring standardized hybrid
+groups is a practical step toward that transition. Chatterino chooses its
+own group order, cipher preferences, and initial key share.
+
 ## Key exchange
 
 Hybrid groups combine ephemeral elliptic-curve Diffie–Hellman with ML-KEM to
 protect key establishment during the post-quantum transition. The UK NCSC
 recommends enabling post-quantum key exchange in TLS 1.3 while retaining
-classical interoperability. Chatterino chooses its own group order and initial
-share. Hybrid key exchange leaves certificate authentication unchanged.
+classical interoperability.
+Hybrid key exchange leaves certificate authentication unchanged.
 [NCSC TLS guidance](https://www.ncsc.gov.uk/guidance/using-tls-to-protect-data) ·
 [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)
 
