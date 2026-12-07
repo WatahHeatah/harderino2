@@ -54,6 +54,8 @@ set(SOURCE_FILES
         common/network/NetworkRequest.hpp
         common/network/NetworkResult.cpp
         common/network/NetworkResult.hpp
+        common/network/TlsPreferences.cpp
+        common/network/TlsPreferences.hpp
         common/network/NetworkTask.cpp
         common/network/NetworkTask.hpp
 

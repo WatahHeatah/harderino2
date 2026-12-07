@@ -5,6 +5,7 @@
 #include "common/websockets/detail/WebSocketPoolImpl.hpp"
 
 #include "Application.hpp"
+#include "common/network/TlsPreferences.hpp"
 #include "common/QLogging.hpp"
 #include "common/websockets/detail/WebSocketConnection.hpp"
 #include "util/RenameThread.hpp"
@@ -19,6 +20,7 @@ WebSocketPoolImpl::WebSocketPoolImpl(const QString &shortName)
     , ssl(boost::asio::ssl::context::tls_client)
     , work(this->ioc.get_executor())
 {
+    tls::configureNativeClientPreferences(this->ssl.native_handle());
     boost::system::error_code ec;
     this->ssl.set_options(boost::asio::ssl::context::no_tlsv1 |
                               boost::asio::ssl::context::no_tlsv1_1 |
