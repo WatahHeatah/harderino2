@@ -11,6 +11,7 @@
     "boost-interprocess",
     "boost-json",
     "hunspell",
+    "openssl",
     "pkgconf",
     {
       "name": "qtbase",
@@ -32,6 +33,7 @@
     },
     "qtsvg"
   ],
+  "overrides": [{ "name": "openssl", "version": "3.5.10" }],
   "features": {
     "benchmarks": {
       "description": "Build benchamarks",

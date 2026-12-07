@@ -1,5 +1,10 @@
 # Building on Windows with vcpkg
 
+Use a current checkout of the vcpkg registry that contains the OpenSSL
+3.5.10 port. The manifest overrides OpenSSL while retaining its Qt
+baseline. Use the [Conan and official Qt workflow](BUILDING_ON_WINDOWS.md)
+for the Qt 6.12.1 CI configuration.
+
 This will require more than 30 GB of free space on your hard drive.
 
 ## Prerequisites
