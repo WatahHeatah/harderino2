@@ -10,11 +10,12 @@ supported as before. The aqt source pin lets the existing CI installer read
 Qt's [split package indexes](https://github.com/miurahr/aqtinstall/issues/959).
 
 Conan retains its shared upstream OpenSSL build and normal assembly and
-hardware acceleration. The optional vcpkg build selects OpenSSL 3.5.10 from
-the current registry and keeps its existing Qt baseline. Its registry does
-not yet contain Qt 6.12.1 ports for the three modules. macOS and Linux can
-use package-manager OpenSSL versions. The minimum supported Qt version is
-unchanged.
+hardware acceleration. The optional vcpkg configuration pins OpenSSL
+3.5.10 LTS and Qt 6.12.0 LTS. Its scoped registry baseline
+`d7174ea7ca8398c3aa270ce7d8e48470913fd71b` includes Qt Base 6.12.0#1,
+Qt SVG 6.12.0, and Qt Image Formats 6.12.0. Unrelated ports use the
+existing default baseline. macOS and Linux can use package-manager
+OpenSSL versions. The minimum supported Qt version is unchanged.
 
 ## Negotiation
 
@@ -137,9 +138,12 @@ were sent. Authenticated Twitch and non-Windows runtime behavior were
 outside these checks.
 
 The Schannel before-and-after probes had identical supported groups,
-initial key shares, and cipher lists. The vcpkg x64 Windows dry run
-resolved OpenSSL 3.5.10 with the existing Qt 6.8.3 ports. The Windows
-Conan and CMake Release build used the official Qt 6.12.1 SDK, and the
+initial key shares, and cipher lists. The vcpkg x64 Windows dry runs
+resolved all three Qt 6.12.0 ports and OpenSSL 3.5.10 with the default
+features and with tests and benchmarks enabled. Compared with the previous
+plan, the Qt upgrade adds md4c 0.5.2 while retaining all existing non-Qt
+port versions. The vcpkg configuration was not compiled or runtime-tested.
+The Windows Conan and CMake Release build used the official Qt 6.12.1 SDK, and the
 packaged application started in fresh portable mode with a Windows-only
 PATH. It loaded the packaged Qt OpenSSL backend and the 3.5.10 SSL and
 crypto DLLs. The import check resolved imports for all 34 packaged PE files.
