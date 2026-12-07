@@ -17,7 +17,9 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <array>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -27,6 +29,7 @@ namespace {
 using Context = std::unique_ptr<SSL_CTX, decltype(&SSL_CTX_free)>;
 using Session = std::unique_ptr<SSL, decltype(&SSL_free)>;
 using Bio = std::unique_ptr<BIO, decltype(&BIO_free)>;
+using chatterino::tls::AesHardwareSupport;
 
 constexpr auto HYBRID_VERSION = 0x30500000UL;
 const std::vector<unsigned> HYBRID_GROUP_IDS{4588, 4587, 4589, 24, 25, 29, 23};
@@ -122,11 +125,15 @@ class TlsPreferences : public testing::TestWithParam<Client>
 protected:
     void SetUp() override;
     Handshake connect(const char *group, int version, bool trust = true,
-                      bool applyPreferences = true);
+                      std::optional<AesHardwareSupport> aes =
+                          chatterino::tls::aesHardwareSupport());
     void connectNative(Session &server, Bio &transport, bool trust,
-                       bool applyPreferences, Handshake &result);
+                       std::optional<AesHardwareSupport> aes, Handshake &result);
     void connectQt(Session &server, Bio &transport, bool trust,
-                   bool applyPreferences, Handshake &result);
+                   std::optional<AesHardwareSupport> aes, Handshake &result);
+    void verifyCipherOffer(AesHardwareSupport aes,
+                           const std::array<unsigned, 3> &tls13Order,
+                           const std::array<int, 4> &earlierRanks);
 
     std::unique_ptr<X509, decltype(&X509_free)> cert{X509_new(), X509_free};
     std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key{nullptr,
@@ -197,7 +204,7 @@ void TlsPreferences::SetUp()
 }
 
 Handshake TlsPreferences::connect(const char *group, int version, bool trust,
-                                  bool applyPreferences)
+                                  std::optional<AesHardwareSupport> aes)
 {
     Handshake result;
     Context context(SSL_CTX_new(TLS_server_method()), SSL_CTX_free);
@@ -225,25 +232,26 @@ Handshake TlsPreferences::connect(const char *group, int version, bool trust,
     Bio transport(wire, BIO_free);
     if (GetParam() == Client::Qt)
     {
-        this->connectQt(server, transport, trust, applyPreferences, result);
+        this->connectQt(server, transport, trust, aes, result);
     }
     else
     {
-        this->connectNative(server, transport, trust, applyPreferences, result);
+        this->connectNative(server, transport, trust, aes, result);
     }
     return result;
 }
 
 void TlsPreferences::connectNative(Session &server, Bio &transport, bool trust,
-                                   bool applyPreferences, Handshake &result)
+                                   std::optional<AesHardwareSupport> aes,
+                                   Handshake &result)
 {
     Context context(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
     ASSERT_NE(context, nullptr);
     // Match EventSub's TLS 1.2 floor while leaving TLS 1.3 available.
     ASSERT_EQ(SSL_CTX_set_min_proto_version(context.get(), TLS1_2_VERSION), 1);
-    if (applyPreferences)
+    if (aes)
     {
-        chatterino::tls::configureNativeClientPreferences(context.get());
+        chatterino::tls::configureNativeClientPreferences(context.get(), *aes);
     }
     EXPECT_EQ(SSL_CTX_get_min_proto_version(context.get()), TLS1_2_VERSION);
     EXPECT_EQ(SSL_CTX_get_max_proto_version(context.get()), 0);
@@ -278,12 +286,13 @@ void TlsPreferences::connectNative(Session &server, Bio &transport, bool trust,
 }
 
 void TlsPreferences::connectQt(Session &server, Bio &transport, bool trust,
-                               bool applyPreferences, Handshake &result)
+                               std::optional<AesHardwareSupport> aes,
+                               Handshake &result)
 {
     const auto original = QSslConfiguration::defaultConfiguration();
-    if (applyPreferences)
+    if (aes)
     {
-        chatterino::tls::configureQtClientPreferences();
+        chatterino::tls::configureQtClientPreferences(*aes);
     }
     auto configuration = QSslConfiguration::defaultConfiguration();
     QSslConfiguration::setDefaultConfiguration(original);
@@ -359,53 +368,84 @@ void TlsPreferences::connectQt(Session &server, Bio &transport, bool trust,
     loop.exec();
 }
 
-TEST_P(TlsPreferences, CipherOfferKeepsSetAndPrefersModernCiphers)
+void TlsPreferences::verifyCipherOffer(
+    AesHardwareSupport aes, const std::array<unsigned, 3> &tls13Order,
+    const std::array<int, 4> &earlierRanks)
 {
-    const auto before = this->connect("secp384r1", TLS1_2_VERSION, true, false);
-    const auto after = this->connect("secp384r1", TLS1_2_VERSION);
-    EXPECT_EQ(after.protocol, TLS1_2_VERSION);
+    const auto before =
+        this->connect("secp384r1", TLS1_2_VERSION, true, std::nullopt);
+    const auto after = this->connect("secp384r1", TLS1_2_VERSION, true, aes);
+    ASSERT_EQ(before.protocol, TLS1_2_VERSION);
+    ASSERT_EQ(after.protocol, TLS1_2_VERSION);
     ASSERT_FALSE(before.hello.ciphers.empty());
     ASSERT_FALSE(after.hello.ciphers.empty());
     EXPECT_TRUE(
         std::ranges::is_permutation(before.hello.ciphers, after.hello.ciphers));
 
-    // IANA IDs. Each pre-TLS 1.3 row is one priority tier, independent of
-    // authentication type; missing suites must not be added by the policy.
-    const std::vector<unsigned> tls13{0x1302, 0x1303, 0x1301};
-    auto expected13 = tls13;
+    // Missing suites are filtered out of the expected order. The policy
+    // must preserve any restrictions imposed by the OpenSSL configuration.
+    std::vector<unsigned> expected13(tls13Order.begin(), tls13Order.end());
     auto observed13 = after.hello.ciphers;
     std::erase_if(expected13, [&](auto id) {
         return std::ranges::find(before.hello.ciphers, id) ==
                before.hello.ciphers.end();
     });
+    const auto isPreferred13 = [&](auto id) {
+        return std::ranges::find(tls13Order, id) != tls13Order.end();
+    };
     std::erase_if(observed13, [&](auto id) {
-        return std::ranges::find(tls13, id) == tls13.end();
+        return !isPreferred13(id);
     });
     EXPECT_EQ(observed13, expected13);
 
-    auto tier = [](unsigned id) {
+    // IANA IDs for the pre-TLS 1.3 ECDHE AEAD families.
+    const auto earlierRank = [&](unsigned id) {
         switch (id)
         {
             case 0xc02c:
             case 0xc030:
-                return 0;  // ECDHE AES-256-GCM
+                return earlierRanks[0];  // AES-256-GCM
+            case 0xc02b:
+            case 0xc02f:
+                return earlierRanks[1];  // AES-128-GCM
             case 0xcca9:
             case 0xcca8:
             case 0xccac:
-                return 1;  // ECDHE ChaCha20
-            case 0xc02b:
-            case 0xc02f:
-                return 2;  // ECDHE AES-128-GCM
+                return earlierRanks[2];  // ChaCha20-Poly1305
             default:
-                return 3;
+                return earlierRanks[3];
         }
     };
     auto earlier = after.hello.ciphers;
-    std::erase_if(earlier, [&](auto id) {
-        return std::ranges::find(tls13, id) != tls13.end() || id == 0x00ff ||
-               id == 0x5600;  // Signaling values
-    });
-    EXPECT_TRUE(std::ranges::is_sorted(earlier, {}, tier));
+    std::erase_if(earlier, isPreferred13);
+    EXPECT_TRUE(std::ranges::is_sorted(earlier, {}, earlierRank));
+
+    auto remainingBefore = before.hello.ciphers;
+    auto remainingAfter = after.hello.ciphers;
+    const auto preferred = [&](auto id) {
+        return isPreferred13(id) || earlierRank(id) != earlierRanks[3];
+    };
+    std::erase_if(remainingBefore, preferred);
+    std::erase_if(remainingAfter, preferred);
+    EXPECT_EQ(remainingAfter, remainingBefore);
+}
+
+TEST_P(TlsPreferences, CipherOfferPrefersAesWithAcceleration)
+{
+    this->verifyCipherOffer(AesHardwareSupport::Available, {0x1302, 0x1301, 0x1303},
+                            {0, 1, 2, 3});
+}
+
+TEST_P(TlsPreferences, CipherOfferPrefersChaChaWithoutAcceleration)
+{
+    this->verifyCipherOffer(AesHardwareSupport::Unavailable, {0x1303, 0x1302, 0x1301},
+                            {1, 2, 0, 3});
+}
+
+TEST_P(TlsPreferences, CipherOfferDefaultsToAesWhenCapabilityIsUnknown)
+{
+    this->verifyCipherOffer(AesHardwareSupport::Unknown, {0x1302, 0x1301, 0x1303},
+                            {0, 1, 2, 3});
 }
 
 TEST_P(TlsPreferences, ClassicalTls13AndGroupOrder)

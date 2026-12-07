@@ -52,10 +52,28 @@ enabled.
 
 ## Cipher preference
 
-TLS 1.3 prefers AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM.
-Earlier TLS versions apply the same preference to enabled ECDHE suites.
-This favors 256-bit symmetric keys while preserving the enabled cipher set
-and the order of the other suites. The server selects the cipher and group.
+| AES instructions available to the process | TLS 1.3 preference |
+| --- | --- |
+| Available or unknown | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 |
+| Unavailable | ChaCha20-Poly1305, AES-256-GCM, AES-128-GCM |
+
+For TLS 1.2 and earlier, apply the same order to enabled ECDHE AEAD suites.
+The ordering preserves the enabled cipher set and the relative order of all
+other suites. Servers can choose another offered cipher.
+
+AES instructions accelerate AES-GCM's encryption. ChaCha20-Poly1305 can be
+faster in software when those instructions are absent. Carryless multiplication
+(PCLMULQDQ or PMULL) can also accelerate GCM, but only AES instruction
+availability informs this preference. The active OpenSSL provider chooses
+its implementation. [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439.html#section-1) ·
+[Intel optimization manual](https://cdrdv2-public.intel.com/814198/248966-Optimization-Reference-Manual-V1-049.pdf#page=207)
+
+Chatterino caches one runtime capability check for both native and Qt/OpenSSL
+clients. It uses CPUID on x86, the OS auxiliary vector on Linux and FreeBSD
+Arm, the processor feature API on Windows Arm, and the AES sysctl on Apple
+Silicon. Guests and translated processes use the capabilities visible to
+the process. If detection is unavailable, including when Windows cannot
+confirm AES with its bundled Arm crypto flag, AES-GCM stays first.
 
 ## Compatibility
 

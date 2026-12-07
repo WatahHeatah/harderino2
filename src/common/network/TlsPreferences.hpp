@@ -8,7 +8,13 @@
 
 namespace chatterino::tls {
 
-void configureQtClientPreferences();
-void configureNativeClientPreferences(SSL_CTX *context);
+enum class AesHardwareSupport { Available, Unavailable, Unknown };
+
+AesHardwareSupport aesHardwareSupport();
+
+void configureQtClientPreferences(
+    AesHardwareSupport aes = aesHardwareSupport());
+void configureNativeClientPreferences(
+    SSL_CTX *context, AesHardwareSupport aes = aesHardwareSupport());
 
 }  // namespace chatterino::tls

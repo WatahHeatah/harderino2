@@ -18,6 +18,24 @@
 #include <string_view>
 #include <vector>
 
+#if defined(Q_OS_WIN) && (defined(Q_PROCESSOR_ARM) || defined(_M_ARM64EC))
+#    include <qt_windows.h>
+#elif defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+#    include <intrin.h>
+#elif (defined(__i386__) || defined(__x86_64__)) && __has_include(<cpuid.h>)
+#    include <cpuid.h>
+#elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_LINUX) && \
+    __has_include(<asm/hwcap.h>)
+#    include <asm/hwcap.h>
+#    include <cerrno>
+#    include <sys/auxv.h>
+#elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_FREEBSD)
+#    include <machine/elf.h>
+#    include <sys/auxv.h>
+#elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_MACOS)
+#    include <sys/sysctl.h>
+#endif
+
 namespace chatterino::tls {
 namespace {
 
@@ -27,23 +45,91 @@ constexpr auto HYBRID_GROUPS =
 constexpr auto CLASSICAL_GROUPS = "secp384r1:secp521r1:X25519:secp256r1";
 constexpr long OPENSSL_3_5 = 0x30500000L;
 
-int cipherPriority(std::string_view name)
+AesHardwareSupport detectAesHardwareSupport()
 {
-    if (name == "TLS_AES_256_GCM_SHA384")
-        return 0;
-    if (name == "TLS_CHACHA20_POLY1305_SHA256")
-        return 1;
-    if (name == "TLS_AES_128_GCM_SHA256")
-        return 2;
-
-    if (name.starts_with("ECDHE-"))
+    using Support = AesHardwareSupport;
+#if defined(Q_OS_WIN) && (defined(Q_PROCESSOR_ARM) || defined(_M_ARM64EC))
+#    ifdef PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE
+    if (IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE))
     {
-        if (name.ends_with("-AES256-GCM-SHA384"))
-            return 0;
-        if (name.ends_with("-CHACHA20-POLY1305"))
-            return 1;
-        if (name.ends_with("-AES128-GCM-SHA256"))
-            return 2;
+        return Support::Available;
+    }
+#    endif
+    // A negative result for the Windows crypto bundle does not isolate AES.
+#elif defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+    constexpr auto AES_NI = 1U << 25;
+    int registers[4];
+    __cpuid(registers, 0);
+    if (registers[0] >= 1)
+    {
+        __cpuid(registers, 1);
+        return (registers[2] & AES_NI) ? Support::Available
+                                       : Support::Unavailable;
+    }
+#elif (defined(__i386__) || defined(__x86_64__)) && defined(bit_AES)
+    unsigned eax, ebx, ecx, edx;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx))
+    {
+        return (ecx & bit_AES) ? Support::Available : Support::Unavailable;
+    }
+#elif defined(Q_PROCESSOR_ARM) && (defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD))
+#    if (defined(Q_PROCESSOR_ARM_64) && defined(HWCAP_AES)) || \
+        (defined(Q_PROCESSOR_ARM_32) && defined(HWCAP2_AES))
+#        if defined(Q_PROCESSOR_ARM_64)
+    constexpr auto CAPABILITY_ENTRY = AT_HWCAP;
+    constexpr auto AES_BIT = HWCAP_AES;
+#        else
+    constexpr auto CAPABILITY_ENTRY = AT_HWCAP2;
+    constexpr auto AES_BIT = HWCAP2_AES;
+#        endif
+#        if defined(Q_OS_LINUX)
+    const auto savedErrno = errno;
+    errno = 0;
+    const auto capabilities = getauxval(CAPABILITY_ENTRY);
+    const bool known = errno == 0;
+    errno = savedErrno;
+#        else
+    unsigned long capabilities = 0;
+    const bool known =
+        elf_aux_info(CAPABILITY_ENTRY, &capabilities, sizeof(capabilities)) == 0;
+#        endif
+    if (known)
+    {
+        return (capabilities & AES_BIT) ? Support::Available
+                                        : Support::Unavailable;
+    }
+#    endif
+#elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_MACOS)
+    int available = 0;
+    auto size = sizeof(available);
+    if (sysctlbyname("hw.optional.arm.FEAT_AES", &available, &size, nullptr, 0) ==
+            0 &&
+        size == sizeof(available))
+    {
+        return available ? Support::Available : Support::Unavailable;
+    }
+#endif
+    return Support::Unknown;
+}
+
+int cipherPriority(std::string_view name, AesHardwareSupport aes)
+{
+    const bool chachaFirst = aes == AesHardwareSupport::Unavailable;
+    const bool ecdhe = name.starts_with("ECDHE-");
+    if (name == "TLS_AES_256_GCM_SHA384" ||
+        (ecdhe && name.ends_with("-AES256-GCM-SHA384")))
+    {
+        return chachaFirst ? 1 : 0;
+    }
+    if (name == "TLS_AES_128_GCM_SHA256" ||
+        (ecdhe && name.ends_with("-AES128-GCM-SHA256")))
+    {
+        return chachaFirst ? 2 : 1;
+    }
+    if (name == "TLS_CHACHA20_POLY1305_SHA256" ||
+        (ecdhe && name.ends_with("-CHACHA20-POLY1305")))
+    {
+        return chachaFirst ? 0 : 2;
     }
     return 3;
 }
@@ -98,7 +184,13 @@ std::string cipherList(const std::vector<std::string_view> &names)
 
 }  // namespace
 
-void configureQtClientPreferences()
+AesHardwareSupport aesHardwareSupport()
+{
+    static const auto support = detectAesHardwareSupport();
+    return support;
+}
+
+void configureQtClientPreferences([[maybe_unused]] AesHardwareSupport aes)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
     if (QSslSocket::activeBackend() != QStringLiteral("openssl") ||
@@ -111,9 +203,9 @@ void configureQtClientPreferences()
     auto configuration = QSslConfiguration::defaultConfiguration();
     auto ciphers = configuration.ciphers();
     std::stable_sort(ciphers.begin(), ciphers.end(),
-                     [](const QSslCipher &a, const QSslCipher &b) {
-                         return cipherPriority(a.name().toStdString()) <
-                                cipherPriority(b.name().toStdString());
+                     [aes](const QSslCipher &a, const QSslCipher &b) {
+                         return cipherPriority(a.name().toStdString(), aes) <
+                                cipherPriority(b.name().toStdString(), aes);
                      });
     configuration.setCiphers(ciphers);
     configuration.setBackendConfigurationOption(
@@ -123,7 +215,7 @@ void configureQtClientPreferences()
 #endif
 }
 
-void configureNativeClientPreferences(SSL_CTX *context)
+void configureNativeClientPreferences(SSL_CTX *context, AesHardwareSupport aes)
 {
 #if !defined(LIBRESSL_VERSION_NUMBER)
     if (OpenSSL_version_num() < OPENSSL_3_5 ||
@@ -149,8 +241,8 @@ void configureNativeClientPreferences(SSL_CTX *context)
                 : earlier;
         list.emplace_back(SSL_CIPHER_get_name(cipher));
     }
-    auto byPriority = [](auto a, auto b) {
-        return cipherPriority(a) < cipherPriority(b);
+    auto byPriority = [aes](auto a, auto b) {
+        return cipherPriority(a, aes) < cipherPriority(b, aes);
     };
     if (!std::is_sorted(earlier.begin(), earlier.end(), byPriority))
     {
