@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <openssl/types.h>
+#include <openssl/ossl_typ.h>
 
 namespace chatterino::tls {
 

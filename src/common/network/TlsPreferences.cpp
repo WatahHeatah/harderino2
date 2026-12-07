@@ -22,7 +22,7 @@ namespace {
 
 constexpr auto HYBRID_GROUPS =
     "*X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:"
-    "secp384r1:secp521r1:*X25519:secp256r1";
+    "secp384r1:secp521r1:X25519:secp256r1";
 constexpr auto CLASSICAL_GROUPS = "secp384r1:secp521r1:X25519:secp256r1";
 constexpr long OPENSSL_3_5 = 0x30500000L;
 
@@ -70,6 +70,7 @@ std::string cipherList(const std::vector<std::string_view> &names)
 
 void configureQtClientPreferences()
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
     if (QSslSocket::activeBackend() != QStringLiteral("openssl") ||
         !QSslSocket::sslLibraryVersionString().startsWith(
             QStringLiteral("OpenSSL ")))
@@ -89,6 +90,7 @@ void configureQtClientPreferences()
         "Groups",
         QByteArray(preferredGroups(QSslSocket::sslLibraryVersionNumber())));
     QSslConfiguration::setDefaultConfiguration(configuration);
+#endif
 }
 
 void configureNativeClientPreferences(SSL_CTX *context)

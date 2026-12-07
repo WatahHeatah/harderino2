@@ -60,6 +60,7 @@ TEST(TlsPreferences, NativeKeepsProtocolBoundsAndCipherSet)
     EXPECT_EQ(before, after);
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
 TEST(TlsPreferences, QtKeepsBackendTrustProtocolAndCipherSet)
 {
     const auto backend = QSslSocket::activeBackend();
@@ -81,3 +82,4 @@ TEST(TlsPreferences, QtKeepsBackendTrustProtocolAndCipherSet)
         EXPECT_EQ(after.backendConfiguration(), before.backendConfiguration());
     }
 }
+#endif
