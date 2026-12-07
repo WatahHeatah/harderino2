@@ -5,153 +5,454 @@
 #include "common/network/TlsPreferences.hpp"
 
 #include <gtest/gtest.h>
+#include <openssl/err.h>
+#include <openssl/rsa.h>
 #include <openssl/ssl.h>
-#include <QSslCipher>
+#include <QEventLoop>
+#include <QSslCertificate>
 #include <QSslConfiguration>
+#include <QSslError>
 #include <QSslSocket>
+#include <QTcpServer>
+#include <QTimer>
 
 #include <algorithm>
-#include <array>
 #include <memory>
-#include <span>
-#include <string>
+#include <string_view>
 #include <vector>
 
+#if !defined(LIBRESSL_VERSION_NUMBER)
 namespace {
 
-std::vector<std::string> cipherNames(SSL_CTX *context)
+using Context = std::unique_ptr<SSL_CTX, decltype(&SSL_CTX_free)>;
+using Session = std::unique_ptr<SSL, decltype(&SSL_free)>;
+using Bio = std::unique_ptr<BIO, decltype(&BIO_free)>;
+
+constexpr auto HYBRID_VERSION = 0x30500000UL;
+const std::vector<unsigned> HYBRID_GROUP_IDS{4588, 4587, 4589, 24, 25, 29, 23};
+const std::vector<unsigned> CLASSICAL_GROUP_IDS{24, 25, 29, 23};
+
+struct ClientHello {
+    std::vector<unsigned> groups;
+    std::vector<unsigned> shares;
+    std::vector<unsigned> ciphers;
+    int count = 0;
+};
+
+unsigned u16(const unsigned char *data)
 {
-    const auto *ciphers = SSL_CTX_get_ciphers(context);
-    std::vector<std::string> names;
-    for (int i = 0; i < sk_SSL_CIPHER_num(ciphers); ++i)
-    {
-        names.emplace_back(
-            SSL_CIPHER_get_name(sk_SSL_CIPHER_value(ciphers, i)));
-    }
-    return names;
+    return (static_cast<unsigned>(data[0]) << 8U) | data[1];
 }
 
-}  // namespace
-
-TEST(TlsPreferences, NativeKeepsProtocolBoundsAndCipherSet)
+int observeHello(SSL *ssl, int *, void *arg)
 {
-    std::unique_ptr<SSL_CTX, decltype(&SSL_CTX_free)> context(
-        SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
+    auto &hello = *static_cast<ClientHello *>(arg);
+    if (++hello.count > 1)
+    {
+        return SSL_CLIENT_HELLO_SUCCESS;
+    }
+
+    const unsigned char *data = nullptr;
+    auto size = SSL_client_hello_get0_ciphers(ssl, &data);
+    for (size_t i = 0; i + 2 <= size; i += 2)
+    {
+        hello.ciphers.push_back(u16(data + i));
+    }
+    if (SSL_client_hello_get0_ext(ssl, TLSEXT_TYPE_supported_groups, &data,
+                                  &size) == 1 &&
+        size >= 2 && u16(data) == size - 2)
+    {
+        for (size_t i = 2; i + 2 <= size; i += 2)
+        {
+            hello.groups.push_back(u16(data + i));
+        }
+    }
+    if (SSL_client_hello_get0_ext(ssl, TLSEXT_TYPE_key_share, &data, &size) ==
+            1 &&
+        size >= 2 && u16(data) == size - 2)
+    {
+        size_t i = 2;
+        while (i + 4 <= size)
+        {
+            hello.shares.push_back(u16(data + i));
+            i += 4 + u16(data + i + 2);
+        }
+        if (i != size)
+        {
+            hello.shares.clear();
+        }
+    }
+    return SSL_CLIENT_HELLO_SUCCESS;
+}
+
+bool advanceHandshake(SSL *ssl)
+{
+    ERR_clear_error();
+    const int result = SSL_do_handshake(ssl);
+    const int error = SSL_get_error(ssl, result);
+    const bool canContinue = result == 1 || error == SSL_ERROR_WANT_READ ||
+                             error == SSL_ERROR_WANT_WRITE;
+    ERR_clear_error();
+    return canContinue;
+}
+
+bool hasGroups(std::initializer_list<const char *> names)
+{
+    Context ctx(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
+    const bool supported =
+        ctx && std::ranges::all_of(names, [&](auto name) {
+            return SSL_CTX_set1_groups_list(ctx.get(), name) == 1;
+        });
+    ERR_clear_error();
+    return supported;
+}
+
+enum class Client { Native, Qt };
+
+struct Handshake {
+    ClientHello hello;
+    int protocol = 0;
+    bool untrusted = false;
+};
+
+// One in-memory OpenSSL server drives both clients. Qt reaches its BIO
+// through an ephemeral loopback socket, so the callback sees Qt's real wire data.
+class TlsPreferences : public testing::TestWithParam<Client>
+{
+protected:
+    void SetUp() override;
+    Handshake connect(const char *group, int version, bool trust = true,
+                      bool applyPreferences = true);
+    void connectNative(Session &server, Bio &transport, bool trust,
+                       bool applyPreferences, Handshake &result);
+    void connectQt(Session &server, Bio &transport, bool trust,
+                   bool applyPreferences, Handshake &result);
+
+    std::unique_ptr<X509, decltype(&X509_free)> cert{X509_new(), X509_free};
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key{nullptr,
+                                                            EVP_PKEY_free};
+    bool hybrid = false;
+};
+
+void TlsPreferences::SetUp()
+{
+    if (GetParam() == Client::Qt)
+    {
+#    if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
+        if (QSslSocket::activeBackend() != QStringLiteral("openssl") ||
+            !QSslSocket::sslLibraryVersionString().startsWith(
+                QStringLiteral("OpenSSL ")))
+        {
+            GTEST_SKIP() << "Qt is not using the OpenSSL backend";
+        }
+        if (static_cast<unsigned long>(QSslSocket::sslLibraryVersionNumber()) !=
+            OpenSSL_version_num())
+        {
+            GTEST_SKIP() << "Qt and the fixture use different OpenSSL versions";
+        }
+#    else
+        GTEST_SKIP() << "Qt has no OpenSSL backend configuration API";
+#    endif
+    }
+
+    if (!hasGroups({"secp384r1", "secp521r1", "X25519", "secp256r1"}))
+    {
+        GTEST_SKIP() << "OpenSSL provider lacks the required classical groups";
+    }
+    hybrid = OpenSSL_version_num() >= HYBRID_VERSION &&
+             hasGroups(
+                 {"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"});
+    if (GetParam() == Client::Qt && OpenSSL_version_num() >= HYBRID_VERSION &&
+        !hybrid)
+    {
+        GTEST_SKIP()
+            << "Qt's deferred Groups option requires the hybrid groups";
+    }
+
+    std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> keygen(
+        EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), EVP_PKEY_CTX_free);
+    EVP_PKEY *generated = nullptr;
+    ASSERT_NE(keygen, nullptr);
+    ASSERT_EQ(EVP_PKEY_keygen_init(keygen.get()), 1);
+    ASSERT_EQ(EVP_PKEY_CTX_set_rsa_keygen_bits(keygen.get(), 2048), 1);
+    ASSERT_EQ(EVP_PKEY_keygen(keygen.get(), &generated), 1);
+    key.reset(generated);
+    ASSERT_NE(cert, nullptr);
+    ASSERT_EQ(X509_set_version(cert.get(), 2), 1);
+    ASSERT_EQ(ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1), 1);
+    ASSERT_NE(X509_gmtime_adj(X509_getm_notBefore(cert.get()), -60), nullptr);
+    ASSERT_NE(X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600), nullptr);
+    auto *name = X509_get_subject_name(cert.get());
+    ASSERT_EQ(
+        X509_NAME_add_entry_by_txt(
+            name, "CN", MBSTRING_ASC,
+            reinterpret_cast<const unsigned char *>("localhost"), -1, -1, 0),
+        1);
+    ASSERT_EQ(X509_set_issuer_name(cert.get(), name), 1);
+    ASSERT_EQ(X509_set_pubkey(cert.get(), key.get()), 1);
+    ASSERT_GT(X509_sign(cert.get(), key.get(), EVP_sha256()), 0);
+}
+
+Handshake TlsPreferences::connect(const char *group, int version, bool trust,
+                                  bool applyPreferences)
+{
+    Handshake result;
+    Context context(SSL_CTX_new(TLS_server_method()), SSL_CTX_free);
+    if (!context || SSL_CTX_use_certificate(context.get(), cert.get()) != 1 ||
+        SSL_CTX_use_PrivateKey(context.get(), key.get()) != 1 ||
+        SSL_CTX_set_min_proto_version(context.get(), version) != 1 ||
+        SSL_CTX_set_max_proto_version(context.get(), version) != 1 ||
+        SSL_CTX_set1_groups_list(context.get(), group) != 1)
+    {
+        ADD_FAILURE() << "Unable to configure the local TLS server";
+        return result;
+    }
+
+    SSL_CTX_set_client_hello_cb(context.get(), observeHello, &result.hello);
+    Session server(SSL_new(context.get()), SSL_free);
+    BIO *serverBio = nullptr;
+    BIO *wire = nullptr;
+    if (!server || BIO_new_bio_pair(&serverBio, 65536, &wire, 65536) != 1)
+    {
+        ADD_FAILURE() << "Unable to allocate the TLS server transport";
+        return result;
+    }
+    SSL_set_bio(server.get(), serverBio, serverBio);
+    SSL_set_accept_state(server.get());
+    Bio transport(wire, BIO_free);
+    if (GetParam() == Client::Qt)
+    {
+        this->connectQt(server, transport, trust, applyPreferences, result);
+    }
+    else
+    {
+        this->connectNative(server, transport, trust, applyPreferences, result);
+    }
+    return result;
+}
+
+void TlsPreferences::connectNative(Session &server, Bio &transport, bool trust,
+                                   bool applyPreferences, Handshake &result)
+{
+    Context context(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
     ASSERT_NE(context, nullptr);
+    // Match EventSub's TLS 1.2 floor while leaving TLS 1.3 available.
     ASSERT_EQ(SSL_CTX_set_min_proto_version(context.get(), TLS1_2_VERSION), 1);
-    ASSERT_EQ(SSL_CTX_set_cipher_list(
-                  context.get(),
-                  "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"),
-              1);
-    auto before = cipherNames(context.get());
-
-    chatterino::tls::configureNativeClientPreferences(context.get());
-
+    if (applyPreferences)
+    {
+        chatterino::tls::configureNativeClientPreferences(context.get());
+    }
     EXPECT_EQ(SSL_CTX_get_min_proto_version(context.get()), TLS1_2_VERSION);
     EXPECT_EQ(SSL_CTX_get_max_proto_version(context.get()), 0);
-    auto after = cipherNames(context.get());
-    const auto stronger =
-        std::ranges::find(after, "ECDHE-RSA-AES256-GCM-SHA384");
-    const auto compatible =
-        std::ranges::find(after, "ECDHE-RSA-AES128-GCM-SHA256");
-    ASSERT_NE(stronger, after.end());
-    ASSERT_NE(compatible, after.end());
-    EXPECT_LT(stronger - after.begin(), compatible - after.begin());
-    std::ranges::sort(before);
-    std::ranges::sort(after);
-    EXPECT_EQ(before, after);
+    SSL_CTX_set_verify(context.get(), SSL_VERIFY_PEER, nullptr);
+    if (trust)
+    {
+        ASSERT_EQ(X509_STORE_add_cert(SSL_CTX_get_cert_store(context.get()),
+                                      cert.get()),
+                  1);
+    }
+    Session client(SSL_new(context.get()), SSL_free);
+    ASSERT_NE(client, nullptr);
+    auto *wire = transport.release();
+    SSL_set_bio(client.get(), wire, wire);
+    SSL_set_connect_state(client.get());
+    for (int i = 0; i < 16; ++i)
+    {
+        if (!advanceHandshake(client.get()) || !advanceHandshake(server.get()))
+        {
+            result.untrusted = SSL_get_verify_result(client.get()) ==
+                               X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT;
+            return;
+        }
+        if (SSL_is_init_finished(client.get()) &&
+            SSL_is_init_finished(server.get()))
+        {
+            result.protocol = SSL_version(client.get());
+            return;
+        }
+    }
+    ADD_FAILURE() << "Local native TLS handshake did not finish";
 }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
-TEST(TlsPreferences, QtKeepsBackendTrustProtocolAndCipherSet)
+void TlsPreferences::connectQt(Session &server, Bio &transport, bool trust,
+                               bool applyPreferences, Handshake &result)
 {
-    const auto backend = QSslSocket::activeBackend();
-    const auto before = QSslConfiguration::defaultConfiguration();
-    chatterino::tls::configureQtClientPreferences();
-    const auto after = QSslConfiguration::defaultConfiguration();
-    QSslConfiguration::setDefaultConfiguration(before);
-
-    EXPECT_EQ(QSslSocket::activeBackend(), backend);
-    EXPECT_EQ(after.protocol(), before.protocol());
-    EXPECT_EQ(after.peerVerifyMode(), before.peerVerifyMode());
-    EXPECT_EQ(after.caCertificates(), before.caCertificates());
-    const auto previous = before.ciphers();
-    const auto current = after.ciphers();
-    EXPECT_TRUE(std::is_permutation(previous.begin(), previous.end(),
-                                    current.begin(), current.end()));
-    if (backend != QStringLiteral("openssl"))
+    const auto original = QSslConfiguration::defaultConfiguration();
+    if (applyPreferences)
     {
-        EXPECT_EQ(after.backendConfiguration(), before.backendConfiguration());
+        chatterino::tls::configureQtClientPreferences();
+    }
+    auto configuration = QSslConfiguration::defaultConfiguration();
+    QSslConfiguration::setDefaultConfiguration(original);
+    EXPECT_EQ(configuration.protocol(), original.protocol());
+    EXPECT_EQ(configuration.peerVerifyMode(), original.peerVerifyMode());
+    EXPECT_EQ(configuration.caCertificates(), original.caCertificates());
+    configuration.setProtocol(QSsl::TlsV1_2OrLater);
+    configuration.setPeerVerifyMode(QSslSocket::VerifyPeer);
+    configuration.setCaCertificates({});
+    if (trust)
+    {
+        Bio buffer(BIO_new(BIO_s_mem()), BIO_free);
+        ASSERT_NE(buffer, nullptr);
+        ASSERT_EQ(i2d_X509_bio(buffer.get(), cert.get()), 1);
+        char *der = nullptr;
+        const auto size = BIO_get_mem_data(buffer.get(), &der);
+        const auto certificates =
+            QSslCertificate::fromData(QByteArray(der, size), QSsl::Der);
+        ASSERT_EQ(certificates.size(), 1);
+        configuration.setCaCertificates(certificates);
+    }
+
+    QEventLoop loop;
+    QSslSocket client;
+    client.setSslConfiguration(configuration);
+    QTcpServer listener;
+    ASSERT_TRUE(listener.listen(QHostAddress::LocalHost));
+    QObject::connect(&listener, &QTcpServer::newConnection, &loop, [&] {
+        auto *peer = listener.nextPendingConnection();
+        QObject::connect(peer, &QTcpSocket::readyRead, &loop, [&, peer] {
+            const auto incoming = peer->readAll();
+            if (BIO_write(transport.get(), incoming.constData(),
+                          static_cast<int>(incoming.size())) != incoming.size())
+            {
+                ADD_FAILURE() << "TLS fixture transport could not buffer input";
+                loop.quit();
+                return;
+            }
+            advanceHandshake(server.get());
+            // Drain pending handshake records, including alerts on failure.
+            char output[4096];
+            for (int n;
+                 (n = BIO_read(transport.get(), output, sizeof(output))) > 0;)
+            {
+                peer->write(output, n);
+            }
+        });
+    });
+    QObject::connect(&client, &QSslSocket::encrypted, &loop, [&] {
+        const auto protocol = client.sessionProtocol();
+        result.protocol = protocol == QSsl::TlsV1_3   ? TLS1_3_VERSION
+                          : protocol == QSsl::TlsV1_2 ? TLS1_2_VERSION
+                                                      : -1;
+        loop.quit();
+    });
+    QObject::connect(
+        &client, &QSslSocket::sslErrors, &loop,
+        [&](const QList<QSslError> &errors) {
+            result.untrusted =
+                std::ranges::any_of(errors, [](const QSslError &error) {
+                    return error.error() == QSslError::SelfSignedCertificate;
+                });
+        });
+    QObject::connect(&client, &QSslSocket::errorOccurred, &loop,
+                     &QEventLoop::quit);
+    QTimer::singleShot(5000, &loop, [&] {
+        ADD_FAILURE() << "Local Qt TLS handshake timed out";
+        loop.quit();
+    });
+    client.connectToHostEncrypted(QStringLiteral("127.0.0.1"),
+                                  listener.serverPort(),
+                                  QStringLiteral("localhost"));
+    loop.exec();
+}
+
+TEST_P(TlsPreferences, CipherOfferKeepsSetAndPrefersModernCiphers)
+{
+    const auto before = this->connect("secp384r1", TLS1_2_VERSION, true, false);
+    const auto after = this->connect("secp384r1", TLS1_2_VERSION);
+    EXPECT_EQ(after.protocol, TLS1_2_VERSION);
+    ASSERT_FALSE(before.hello.ciphers.empty());
+    ASSERT_FALSE(after.hello.ciphers.empty());
+    EXPECT_TRUE(
+        std::ranges::is_permutation(before.hello.ciphers, after.hello.ciphers));
+
+    // IANA IDs. Each pre-TLS 1.3 row is one priority tier, independent of
+    // authentication type; missing suites must not be added by the policy.
+    const std::vector<unsigned> tls13{0x1302, 0x1303, 0x1301};
+    auto expected13 = tls13;
+    auto observed13 = after.hello.ciphers;
+    std::erase_if(expected13, [&](auto id) {
+        return std::ranges::find(before.hello.ciphers, id) ==
+               before.hello.ciphers.end();
+    });
+    std::erase_if(observed13, [&](auto id) {
+        return std::ranges::find(tls13, id) == tls13.end();
+    });
+    EXPECT_EQ(observed13, expected13);
+
+    auto tier = [](unsigned id) {
+        switch (id)
+        {
+            case 0xc02c:
+            case 0xc030:
+                return 0;  // ECDHE AES-256-GCM
+            case 0xcca9:
+            case 0xcca8:
+            case 0xccac:
+                return 1;  // ECDHE ChaCha20
+            case 0xc02b:
+            case 0xc02f:
+                return 2;  // ECDHE AES-128-GCM
+            default:
+                return 3;
+        }
+    };
+    auto earlier = after.hello.ciphers;
+    std::erase_if(earlier, [&](auto id) {
+        return std::ranges::find(tls13, id) != tls13.end() || id == 0x00ff ||
+               id == 0x5600;  // Signaling values
+    });
+    EXPECT_TRUE(std::ranges::is_sorted(earlier, {}, tier));
+}
+
+TEST_P(TlsPreferences, ClassicalTls13AndGroupOrder)
+{
+    for (auto group : {"secp384r1", "secp521r1", "X25519", "secp256r1"})
+    {
+        SCOPED_TRACE(group);
+        const auto result = this->connect(group, TLS1_3_VERSION);
+        EXPECT_EQ(result.protocol, TLS1_3_VERSION);
+        EXPECT_EQ(result.hello.groups,
+                  hybrid ? HYBRID_GROUP_IDS : CLASSICAL_GROUP_IDS);
+        EXPECT_EQ(result.hello.shares,
+                  std::vector<unsigned>{hybrid ? 4588U : 24U});
+        EXPECT_EQ(result.hello.count,
+                  !hybrid && std::string_view(group) == "secp384r1" ? 1 : 2);
     }
 }
-#endif
 
-#if OPENSSL_VERSION_NUMBER >= 0x30500000L && !defined(LIBRESSL_VERSION_NUMBER)
-TEST(TlsPreferences, AdvertisesOnlyOneInitialHybridShare)
+TEST_P(TlsPreferences, HybridTls13UsesOnlyOneInitialShare)
 {
-    using Context = std::unique_ptr<SSL_CTX, decltype(&SSL_CTX_free)>;
-    using Session = std::unique_ptr<SSL, decltype(&SSL_free)>;
-    Context clientContext(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
-    Context serverContext(SSL_CTX_new(TLS_server_method()), SSL_CTX_free);
-    ASSERT_NE(clientContext, nullptr);
-    ASSERT_NE(serverContext, nullptr);
-    ASSERT_EQ(
-        SSL_CTX_set_min_proto_version(clientContext.get(), TLS1_3_VERSION), 1);
-    chatterino::tls::configureNativeClientPreferences(clientContext.get());
-
-    bool observed = false;
-    SSL_CTX_set_client_hello_cb(
-        serverContext.get(),
-        [](SSL *ssl, int *, void *data) {
-            *static_cast<bool *>(data) = true;
-            const unsigned char *extension = nullptr;
-            size_t length = 0;
-            // The expected wire IDs are specified independently of the policy.
-            constexpr std::array<unsigned char, 16> expectedGroups{
-                0, 14, 0x11, 0xec, 0x11, 0xeb, 0x11, 0xed,
-                0, 24, 0,    25,   0,    29,   0,    23};
-            if (SSL_client_hello_get0_ext(ssl, TLSEXT_TYPE_supported_groups,
-                                          &extension, &length) == 1)
-            {
-                EXPECT_TRUE(std::ranges::equal(expectedGroups,
-                                               std::span(extension, length)));
-            }
-            else
-            {
-                ADD_FAILURE() << "Missing supported_groups";
-            }
-            if (SSL_client_hello_get0_ext(ssl, TLSEXT_TYPE_key_share,
-                                          &extension, &length) == 1 &&
-                length >= 6)
-            {
-                EXPECT_EQ(extension[2], 0x11);
-                EXPECT_EQ(extension[3], 0xec);
-                EXPECT_EQ(length,
-                          6U + (static_cast<unsigned>(extension[4]) << 8U) +
-                              extension[5]);
-            }
-            else
-            {
-                ADD_FAILURE() << "Missing initial key share";
-            }
-            return SSL_CLIENT_HELLO_RETRY;
-        },
-        &observed);
-
-    Session client(SSL_new(clientContext.get()), SSL_free);
-    Session server(SSL_new(serverContext.get()), SSL_free);
-    ASSERT_NE(client, nullptr);
-    ASSERT_NE(server, nullptr);
-    BIO *outbound = nullptr;
-    BIO *inbound = nullptr;
-    ASSERT_EQ(BIO_new_bio_pair(&outbound, 0, &inbound, 0), 1);
-    SSL_set_bio(client.get(), outbound, outbound);
-    SSL_set_bio(server.get(), inbound, inbound);
-    int result = SSL_connect(client.get());
-    ASSERT_EQ(SSL_get_error(client.get(), result), SSL_ERROR_WANT_READ);
-    result = SSL_accept(server.get());
-    EXPECT_EQ(SSL_get_error(server.get(), result),
-              SSL_ERROR_WANT_CLIENT_HELLO_CB);
-    EXPECT_TRUE(observed);
+    if (!hybrid)
+    {
+        GTEST_SKIP() << "OpenSSL 3.5 hybrid groups are unavailable";
+    }
+    for (auto group :
+         {"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"})
+    {
+        SCOPED_TRACE(group);
+        const auto result = this->connect(group, TLS1_3_VERSION);
+        EXPECT_EQ(result.protocol, TLS1_3_VERSION);
+        EXPECT_EQ(result.hello.groups, HYBRID_GROUP_IDS);
+        EXPECT_EQ(result.hello.shares, std::vector<unsigned>{4588});
+        EXPECT_EQ(result.hello.count,
+                  std::string_view(group) == "X25519MLKEM768" ? 1 : 2);
+    }
 }
+
+TEST_P(TlsPreferences, RejectsUntrustedCertificate)
+{
+    const auto result = this->connect("secp384r1", TLS1_2_VERSION, false);
+    EXPECT_EQ(result.protocol, 0);
+    EXPECT_TRUE(result.untrusted);
+}
+
+INSTANTIATE_TEST_SUITE_P(Clients, TlsPreferences,
+                         testing::Values(Client::Native, Client::Qt),
+                         [](const auto &info) {
+                             return info.param == Client::Native ? "Native"
+                                                                 : "Qt";
+                         });
+
+}  // namespace
 #endif
