@@ -34,12 +34,6 @@
     },
     "qtsvg"
   ],
-  "overrides": [
-    { "name": "openssl", "version": "3.5.10" },
-    { "name": "qtbase", "version": "6.12.0", "port-version": 1 },
-    { "name": "qtimageformats", "version": "6.12.0" },
-    { "name": "qtsvg", "version": "6.12.0" }
-  ],
   "features": {
     "benchmarks": {
       "description": "Build benchamarks",

@@ -140,9 +140,11 @@ outside these checks.
 The Schannel before-and-after probes had identical supported groups,
 initial key shares, and cipher lists. The vcpkg x64 Windows dry runs
 resolved all three Qt 6.12.0 ports and OpenSSL 3.5.10 with the default
-features and with tests and benchmarks enabled. Compared with the previous
-plan, the Qt upgrade adds md4c 0.5.2 while retaining all existing non-Qt
-port versions. The vcpkg configuration was not compiled or runtime-tested.
+features and with tests and benchmarks enabled. Removing the four manifest
+version overrides left both plans unchanged, including port revisions,
+features, and dependency edges. Compared with Qt 6.8.3, the Qt upgrade
+adds md4c 0.5.2 while retaining all existing non-Qt port versions. The
+vcpkg configuration was not compiled or runtime-tested.
 The Windows Conan and CMake Release build used the official Qt 6.12.1 SDK, and the
 packaged application started in fresh portable mode with a Windows-only
 PATH. It loaded the packaged Qt OpenSSL backend and the 3.5.10 SSL and
