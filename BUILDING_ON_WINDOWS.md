@@ -137,7 +137,7 @@ Can't find windeployqt? You forgot to add your Qt bin directory (e.g. `C:\Qt\6.1
 - In the main screen, click the green "play symbol" on the bottom left to run the project directly.
 - Click the hammer on the bottom left to generate a build (does not run the build though).
 
-Build results will be placed in a folder at the same level as the "chatterino2" project folder (e.g. if your sources are at `C:\Users\example\src\chatterino2`, then the build will be placed in an automatically generated folder under `C:\Users\example\src`, e.g. `C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2019_64bit-Release`.)
+Build results will be placed in a folder at the same level as the "chatterino2" project folder (e.g. if your sources are at `C:\Users\example\src\chatterino2`, then the build will be placed in an automatically generated folder under `C:\Users\example\src`, e.g. `C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2022_64bit-Release`.)
 
 - Note that if you are building Chatterino purely for usage, not for development, it is recommended that you click the "PC" icon above the play icon and select "Release" instead of "Debug".
 - Output and error messages produced by the compiler can be seen under the "4 Compile Output" tab in Qt Creator.
@@ -150,12 +150,12 @@ To produce a standalone package, you need to generate all required files using t
 
 To produce all supplement files for a standalone build, follow these steps (adjust paths as required):
 
-1. Navigate to your build output directory with Windows Explorer, e.g. `C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2019_64bit-Release`
+1. Navigate to your build output directory with Windows Explorer, e.g. `C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2022_64bit-Release`
 2. Enter the `release` directory
 3. Delete all files except the `chatterino.exe` file. You should be left with a directory only containing `chatterino.exe`.
 4. Open a command prompt and execute:
    ```cmd
-   cd C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2019_64bit-Release\release
+   cd C:\Users\example\src\build-chatterino-Desktop_Qt_6.12.1_MSVC2022_64bit-Release\release
    windeployqt bin/chatterino.exe --release --no-compiler-runtime --no-translations --no-opengl-sw --dir bin/
    ```
 5. The `releases` directory will now be populated with all the required files to make the Chatterino build standalone.

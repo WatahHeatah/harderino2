@@ -5,8 +5,9 @@ Qt SVG, and Qt Image Formats) and OpenSSL 3.5.10 LTS. The scoped registry
 in `vcpkg-configuration.json` pins these ports to
 `d7174ea7ca8398c3aa270ce7d8e48470913fd71b` and retains the existing
 default baseline for other ports. These registry baselines select the
-versions without manifest overrides. The manifest still selects the
-Qt Base FreeType feature used by the previous configuration.
+versions without manifest overrides. Qt Base's OpenSSL feature supplies
+OpenSSL as a dependency. FreeType remains explicit because deselecting
+it removes FreeType, Brotli, and bzip2 from the Windows plan.
 
 Dependency resolution was verified with `vcpkg install --dry-run --triplet x64-windows`,
 including a second run with `--x-feature=tests --x-feature=benchmarks`.
