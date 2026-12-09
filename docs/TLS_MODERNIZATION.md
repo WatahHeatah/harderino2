@@ -24,11 +24,8 @@ own group order, cipher preferences, and initial key share.
 ## Key exchange
 
 Hybrid groups combine ephemeral elliptic-curve Diffie–Hellman with ML-KEM to
-protect key establishment during the post-quantum transition. The UK NCSC
-recommends enabling post-quantum key exchange in TLS 1.3 while retaining
-classical interoperability.
+protect key establishment during the post-quantum transition.
 Hybrid key exchange leaves certificate authentication unchanged.
-[NCSC TLS guidance](https://www.ncsc.gov.uk/guidance/using-tls-to-protect-data) ·
 [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)
 
 With OpenSSL 3.5 or later, Chatterino offers these groups in order:
@@ -60,13 +57,6 @@ enabled.
 For TLS 1.2 and earlier, apply the same order to enabled ECDHE AEAD suites.
 The ordering preserves the enabled cipher set and the relative order of all
 other suites. Servers can choose another offered cipher.
-
-AES instructions accelerate AES-GCM's encryption. ChaCha20-Poly1305 can be
-faster in software when those instructions are absent. Carryless multiplication
-(PCLMULQDQ or PMULL) can also accelerate GCM, but only AES instruction
-availability informs this preference. The active OpenSSL provider chooses
-its implementation. [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439.html#section-1) ·
-[Intel optimization manual](https://cdrdv2-public.intel.com/814198/248966-Optimization-Reference-Manual-V1-049.pdf#page=207)
 
 Chatterino caches one runtime capability check for both native and Qt/OpenSSL
 clients. It uses CPUID on x86, the OS auxiliary vector on Linux and FreeBSD
