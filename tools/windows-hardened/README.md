@@ -250,11 +250,12 @@ about 23 ms. No speculative performance changes were introduced.
 
 ## Upstream synchronization
 
-The custom master includes upstream Chatterino at
-`86d53607951e17f4ff90919de9fef75424d651ac`. The new embedding library is
-optional and stays disabled in the standard desktop build. No submodule
-or dependency pins changed, and the existing dependency patches still
-apply.
+The custom build branch includes upstream Chatterino at
+`7450fa51c8de9d555d09f2f500fe82300dd4e7dd`. This update moves the channel
+picker to a notebook, extracts a reusable split banner and countdown
+formatter, and passes the executing Twitch account through command context.
+It also adds a contributor entry. The optional embedding library remains
+disabled in the standard desktop build. Dependency pins, submodule pins, and dependency patches are unchanged.
 
 Use `-BuildDirectory` with a separate `-OutputRoot` to rebuild from an
 existing application build directory while staging the package, symbols,
