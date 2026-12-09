@@ -65,6 +65,12 @@ Silicon. Guests and translated processes use the capabilities visible to
 the process. If detection is unavailable, including when Windows cannot
 confirm AES with its bundled Arm crypto flag, AES-GCM stays first.
 
+BoringSSL automatically orders AES-GCM and ChaCha20-Poly1305 in the TLS 1.3
+ClientHello based on AES hardware support, and OpenSSL 3.5 uses a fixed default
+client order.
+[BoringSSL ClientHello source](https://boringssl.googlesource.com/boringssl/+/ed22bbb42a36ba6878a2e68b34d43036c221e763/ssl/handshake_client.cc#248) ·
+[OpenSSL cipher suite defaults](https://docs.openssl.org/3.5/man3/SSL_CTX_set_cipher_list/)
+
 ## Compatibility
 
 The preferences apply to desktop Qt connections using OpenSSL, including
