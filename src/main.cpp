@@ -6,6 +6,7 @@
 #include "common/Args.hpp"
 #include "common/Env.hpp"
 #include "common/Modes.hpp"
+#include "common/network/TlsPreferences.hpp"
 #include "common/QLogging.hpp"
 #include "common/Version.hpp"
 #include "providers/IvrApi.hpp"
@@ -41,6 +42,7 @@ using namespace chatterino;
 int main(int argc, char **argv)
 {
     QApplication a(argc, argv);
+    tls::configureQtClientPreferences();
 
     QCoreApplication::setApplicationName("chatterino");
     QCoreApplication::setApplicationVersion(CHATTERINO_VERSION);
