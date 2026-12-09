@@ -1,72 +1,73 @@
 # Building on Windows with vcpkg
 
-The manifest uses Qt Base 6.12.0#1, Qt SVG and Qt Image Formats 6.12.0, and
-OpenSSL 3.5.10 LTS. The scoped registry in `vcpkg-configuration.json` pins these
-ports to `d7174ea7ca8398c3aa270ce7d8e48470913fd71b` and leaves other ports on the
-default baseline. Qt Base's OpenSSL feature supplies OpenSSL. FreeType
-preserves the existing Windows feature set, and the Windows-only
-`windeployqt` feature supplies the tool required by CMake's install step.
+This will require more than 30 GB of free space on your hard drive.
 
-Allow more than 30 GB of free space. Install Git, Visual Studio with
-**Desktop development with C++**, CMake, Ninja, and
-[vcpkg](https://learn.microsoft.com/en-us/vcpkg/get_started/get-started).
-Use an x64 Developer PowerShell and make sure `cmake` and `ninja` are on PATH.
-The vcpkg bundled with Visual Studio can also be used.
+The scoped registry in [vcpkg-configuration.json](vcpkg-configuration.json) selects
+Qt 6.12.0 LTS (Qt Base 6.12.0#1, Qt SVG and Qt Image Formats 6.12.0) and
+OpenSSL 3.5.10 LTS. Other ports use the default baseline.
 
-## Build and install
+## Prerequisites
 
-Clone Chatterino with its submodules. From the checkout, point `VCPKG_ROOT` at
-the vcpkg installation. These commands use a separate Release build directory
-and enable the manifest's test and benchmark features.
+1. Install [Visual Studio](https://visualstudio.microsoft.com/) with "Desktop development with C++"
+1. Install [CMake](https://cmake.org/)
+1. Install [git](https://git-scm.com/)
+1. Install [vcpkg](https://vcpkg.io/)
 
-```powershell
-$env:VCPKG_ROOT = 'path-to-vcpkg'
-$env:VCPKG_FORCE_SYSTEM_BINARIES = '1'
-cmake -S . -B build-vcpkg -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-  -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_HOST_TRIPLET=x64-windows `
-  -DBUILD_TESTS=ON -DBUILD_BENCHMARKS=ON
-cmake --build build-vcpkg --parallel 6
-$env:Path = "$PWD/build-vcpkg/vcpkg_installed/x64-windows/bin;$env:Path"
-cmake --install build-vcpkg --config Release --prefix dist-vcpkg
-```
+   ```shell
+   git clone https://github.com/Microsoft/vcpkg.git
+   cd vcpkg
+   .\bootstrap-vcpkg.bat
+   .\vcpkg integrate install
+   .\vcpkg integrate powershell
+   cd ..
+   ```
 
-The pinned benchmark 1.9.4 port passes `-Werror=old-style-cast` to CMake.
-vcpkg's downloaded CMake 4.4.3 rejects that warning category during
-configuration. Use Visual Studio's CMake 4.3.1-msvc1 for this build and set
-[`VCPKG_FORCE_SYSTEM_BINARIES`](https://learn.microsoft.com/en-us/vcpkg/users/config-environment#vcpkg_force_system_binaries)
-before configuring so that vcpkg uses the same CMake on PATH for the ports.
+1. Configure the environment variables for vcpkg.\
+    Check [this document](https://gist.github.com/mitchmindtree/92c8e37fa80c8dddee5b94fc88d1288b#setting-an-environment-variable-on-windows) for more information for how to set environment variables on Windows.
+   - Ensure your dependencies are built as 64-bit\
+     e.g. `setx VCPKG_DEFAULT_TRIPLET x64-windows`\
+     See [documentation about Triplets](https://learn.microsoft.com/en-gb/vcpkg/users/triplets)
+   - Set VCPKG_ROOT to the vcpkg path\
+     e.g. `setx VCPKG_ROOT "<path to vcpkg>"`\
+     See [VCPKG_ROOT documentation](https://learn.microsoft.com/en-gb/vcpkg/users/config-environment#vcpkg_root)
+   - Append the vcpkg directory to your user `Path` in Windows Environment Variables.
+   - For more configurations, see <https://learn.microsoft.com/en-gb/vcpkg/users/config-environment>
+1. You may need to restart your computer to ensure all your environment variables and what-not are loaded everywhere.
 
-Start the local fixtures from [the test guide](tests/README.md). The Windows
-verification used httpbox on loopback port 9051 and the PubSub test server on
-loopback ports 9050 (WSS) and 9052 (WS).
+## Building
 
-```powershell
-$env:CHATTERINO_TEST_HTTPBOX_ADDR = '127.0.0.1:9051'
-$env:CHATTERINO_TEST_PUBSUB_WSS_ADDR = '127.0.0.1:9050'
-$env:CHATTERINO_TEST_PUBSUB_WS_ADDR = '127.0.0.1:9052'
-$env:QT_PLUGIN_PATH = "$PWD/build-vcpkg/vcpkg_installed/x64-windows/Qt6/plugins"
-$env:QT_QPA_PLATFORM = 'minimal'
-$env:QT_TLS_BACKEND = 'openssl'
-ctest --test-dir build-vcpkg -C Release --output-on-failure
-```
+1. Clone
+   ```shell
+   git clone --recurse-submodules https://github.com/Chatterino/chatterino2.git
+   ```
+1. Install dependencies
+   ```powershell
+   cd .\chatterino2\
+   vcpkg install
+   ```
+1. Build
+   ```powershell
+   cmake -B build -DCMAKE_TOOLCHAIN_FILE="$Env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_INSTALLED_DIR="$PWD/vcpkg_installed"
+   cd build
+   cmake --build . --parallel 8 --config Release
+   ```
+   When using CMD, use `-DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake` to specify the toolchain and `-DVCPKG_INSTALLED_DIR="%CD%/vcpkg_installed"` to reuse the installed dependencies.
+   To build with plugins add `-DCHATTERINO_PLUGINS=ON` to `cmake -B build` command.
 
-Run the EventSub Python tests from `lib/twitch-eventsub-ws/ast` with the
-dependencies in `requirements.txt` and `requirements-dev.txt`, and with a
-compatible libclang available.
+   If building the optional benchmarks (`-DBUILD_BENCHMARKS=ON`), put Visual
+   Studio's CMake 4.3.1-msvc1 and Ninja on your `Path` and set
+   [`$Env:VCPKG_FORCE_SYSTEM_BINARIES = '1'`](https://learn.microsoft.com/en-gb/vcpkg/users/config-environment#vcpkg_force_system_binaries)
+   before configuring. The benchmark port's `-Werror=old-style-cast` flag is
+   rejected by the CMake 4.4.3 downloaded by vcpkg.
 
-## Verified configuration
+1. Deploy and run. The manifest installs Qt's `windeployqt` tool. From the
+   `build` directory, put the vcpkg runtime DLLs on `Path` for deployment.
 
-The Windows x64 Release build compiled all 86 manifest packages, Chatterino,
-the test executables, and both benchmark targets. Verification used MSVC
-19.52.37029.0, CMake 4.3.1-msvc1, Ninja 1.13.2, and vcpkg 2026-09-26
-(`51bf87ca`). The manifest supplied Boost.JSON 1.88.0, GoogleTest 1.17.0, and
-benchmark 1.9.4. EventSub links vcpkg's compiled Boost.JSON library in this
-configuration.
+   ```powershell
+   $Env:Path = "$PWD/../vcpkg_installed/x64-windows/bin;$Env:Path"
+   cmake --install . --config Release --prefix .\dist
+   .\dist\chatterino.exe
+   ```
 
-All 789 CTests passed, including eight TLS cases with no skips. All six
-EventSub Python tests passed with Python 3.12.10 and libclang 21.1.8. The
-application launched in a fresh portable directory with a Windows-only PATH,
-loaded the packaged Qt 6.12.0 OpenSSL backend and OpenSSL 3.5.10 DLLs, and
-passed the import audit for all 48 deployed executables and DLLs. The smoke
-package included the Visual C++ runtime files via `.CI/deploy-crt.ps1`.
+   The target machine also needs the
+   [Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
