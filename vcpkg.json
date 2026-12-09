@@ -17,6 +17,7 @@
       "default-features": false,
       "features": [
         "concurrent",
+        "freetype",
         "gui",
         "jpeg",
         "network",
@@ -24,6 +25,12 @@
         "png",
         "widgets"
       ]
+    },
+    {
+      "name": "qtbase",
+      "default-features": false,
+      "features": ["windeployqt"],
+      "platform": "windows"
     },
     {
       "name": "qtimageformats",
