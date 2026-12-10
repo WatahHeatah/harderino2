@@ -15,8 +15,12 @@
 #include <QLoggingCategory>
 #include <QtConcurrent>
 #include <QTimer>
+#ifdef CHATTERINO_HARDENED_MIMALLOC
+#    include <mimalloc.h>
+#endif
 
 #include <chrono>
+#include <cstdio>
 #include <thread>
 
 using namespace chatterino;
@@ -25,6 +29,13 @@ using namespace chatterino;
 
 int main(int argc, char **argv)
 {
+#ifdef CHATTERINO_HARDENED_MIMALLOC
+    if (mi_version() != 30702 || !mi_is_redirected())
+    {
+        std::fputs("Secure mimalloc CRT redirection failed in the test runner.\n", stderr);
+        return 2;
+    }
+#endif
     // Force the Qt Platform plugin to use minimal - this ensures we can "show" windows without
     // someone's window manager actually showing a window.
     // https://doc.qt.io/qt-6/qguiapplication.html#platformName-prop

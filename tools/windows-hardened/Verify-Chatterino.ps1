@@ -24,6 +24,14 @@ if ($Stage -in 'Deploy','All') {
             }
         }
     }
+    if ($Mimalloc) {
+        foreach ($name in 'mimalloc-secure.dll','mimalloc-redirect.dll') {
+            if ((Get-FileHash -LiteralPath "$deploy/$name" -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath "$mimallocRoot/bin/$name" -Algorithm SHA256).Hash) {
+                throw "The deployed $name differs from the pinned secure allocator."
+            }
+        }
+    }
     & "$source/.CI/deploy-crt.ps1" $deploy | Tee-Object -FilePath (Join-Path $logs 'deploy-crt.log')
     if (-not $?) { throw 'The upstream CRT deployment script failed.' }
 
@@ -62,6 +70,13 @@ if ($Stage -in 'Deploy','All' -or ($Hardened -and $Stage -eq 'Audit')) {
     $dependencies | Export-Csv -NoTypeInformation -LiteralPath "$logs/runtime-imports.csv"
     $missing = $dependencies | Where-Object Location -eq 'Missing'
     if ($missing) { throw "Unresolved runtime imports: $(($missing.Import | Sort-Object -Unique) -join ', ')" }
+    if ($Mimalloc) {
+        $first = @($dependencies | Where-Object File -eq 'chatterino.exe' | Select-Object -First 1)
+        if ($first.Count -ne 1 -or $first[0].Import -ne 'mimalloc-secure.dll' -or
+            -not ($dependencies | Where-Object { $_.File -eq 'mimalloc-secure.dll' -and $_.Import -eq 'mimalloc-redirect.dll' })) {
+            throw 'mimalloc must be the first executable import and import the official redirector.'
+        }
+    }
     Get-FileHash -LiteralPath "$deploy/chatterino.exe" | Format-List | Out-String |
         Set-Content -LiteralPath "$logs/executable-sha256.txt"
 }
@@ -229,6 +244,19 @@ if ($Stage -in 'Smoke','All') {
             }
             $loadedOpenSsl | Select-Object ModuleName,FileName,FileVersionInfo |
                 ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$logs/runtime-openssl.json"
+            if ($Mimalloc) {
+                $loadedAllocator = @($process.Modules | Where-Object ModuleName -in 'mimalloc-secure.dll','mimalloc-redirect.dll')
+                if ($loadedAllocator.Count -ne 2) { throw 'Expected one allocator and one redirector in Chatterino.' }
+                foreach ($module in $loadedAllocator) {
+                    if (-not $module.FileName.StartsWith("$runRoot\",[StringComparison]::OrdinalIgnoreCase) -or
+                        (Get-FileHash -LiteralPath $module.FileName -Algorithm SHA256).Hash -ne
+                        (Get-FileHash -LiteralPath "$mimallocRoot/bin/$($module.ModuleName)" -Algorithm SHA256).Hash) {
+                        throw "Chatterino loaded an unexpected $($module.ModuleName)."
+                    }
+                }
+                $loadedAllocator | Select-Object ModuleName,FileName,FileVersionInfo |
+                    ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$logs/runtime-mimalloc.json"
+            }
             $mitigations = Get-ChatterinoMitigation $process
             $mitigations | ConvertTo-Json | Set-Content -LiteralPath "$logs/process-mitigations.json"
             if (-not $mitigations.CfgEnabled) { throw 'Windows reports that process CFG is disabled.' }
@@ -258,9 +286,19 @@ if ($Stage -in 'Smoke','All') {
     } finally {
         if ($process) {
             if (-not $process.HasExited) {
-                if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(5000)) {
+                $closed = $process.CloseMainWindow()
+                $shutdownWait = if ($Mimalloc) { 10000 } else { 5000 }
+                $graceful = $closed -and $process.WaitForExit($shutdownWait)
+                if (-not $graceful) {
                     $process.Kill()
                     [void]$process.WaitForExit(5000)
+                }
+                if ($Mimalloc) {
+                    if (-not $graceful -or $process.ExitCode -ne 0) {
+                        throw 'The mimalloc variant did not shut down cleanly.'
+                    }
+                    "PASS: clean GUI shutdown with exit code $($process.ExitCode)." |
+                        Set-Content -LiteralPath "$logs/allocator-shutdown.log"
                 }
             }
             if ($Hardened -and $debugRead -and $debugRead.Wait(5000)) {

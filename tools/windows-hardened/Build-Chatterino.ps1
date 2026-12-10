@@ -7,14 +7,15 @@ param(
     [int] $Jobs = 4,
     [string] $OutputRoot,
     [string] $DependencyRoot,
-    [string] $BuildDirectory
+    [string] $BuildDirectory,
+    [switch] $Mimalloc
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = "master-unified-hardened"
+$variant = if ($Mimalloc) { 'master-hardened-mimalloc' } else { 'master-unified-hardened' }
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -61,6 +62,19 @@ try {
         if (-not (Test-Path -LiteralPath $artifact)) { throw "Missing hardened dependency: $artifact" }
     }
     $hardLinkerFlags += ' /LARGEADDRESSAWARE'
+    if ($Mimalloc) {
+        $mimallocPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedMimalloc.psd1"
+        $mimallocRoot = Join-Path $hard "mimalloc-v$($mimallocPin.Version)"
+        foreach ($file in 'include/mimalloc.h','lib/mimalloc-secure.dll.lib',
+                'bin/mimalloc-secure.dll','bin/mimalloc-redirect.dll') {
+            if (-not (Test-Path -LiteralPath (Join-Path $mimallocRoot $file))) {
+                throw "Build the pinned secure mimalloc dependency first: $file"
+            }
+        }
+        if ((Get-FileHash -LiteralPath "$mimallocRoot/bin/mimalloc-redirect.dll" -Algorithm SHA256).Hash -ne
+            $mimallocPin.RedirectSha256) { throw 'The official mimalloc redirector hash differs from its pin.' }
+        $env:Path = "$mimallocRoot/bin;$env:Path"
+    }
     $hardCmakeFlags = @(
         "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS $hardCompilerFlags",
         "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc $hardCompilerFlags",
@@ -77,8 +91,12 @@ try {
         }
         $branch = & git -C $source rev-parse HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not read checkout commit.' }
-        $submodules = & git -C $source submodule status --recursive
-        if ($LASTEXITCODE -ne 0 -or ($submodules -match '^[-+U]')) {
+        $submodules = if ($Mimalloc) {
+            & $python -B "$PSScriptRoot/check_submodules.py" $source
+        } else {
+            & git -C $source submodule status --recursive
+        }
+        if ($LASTEXITCODE -ne 0 -or (-not $Mimalloc -and ($submodules -match '^[-+U]'))) {
             throw 'Initialize and align all submodules before configuring.'
         }
         $submodules | Set-Content (Join-Path $logs 'submodules.txt')
@@ -100,6 +118,7 @@ try {
             "$(& $python --version)"
             "$(& $conan --version)"
             "Qt: $installedQtVersion"
+            $(if ($Mimalloc) { "mimalloc: $($mimallocPin.Version), FULL, official redirector SHA-256 $($mimallocPin.RedirectSha256)" })
         ) | Set-Content (Join-Path $logs 'versions.txt')
         $versionReport = Invoke-Checked "$ssl/bin/openssl.exe" @('version','-a')
         if (-not ($versionReport -match "^OpenSSL $([regex]::Escape($openSslPin.Version))\s")) {
@@ -124,14 +143,26 @@ try {
             '-DCHATTERINO_REQUIRE_SEGMENT_HEAP=ON',
             "-DLIBCOMMUNI_ROOT_LIB_FOLDER=$communiBuildSource"
         )
+        if ($Mimalloc) {
+            $cmakeArgs += "-DCHATTERINO_HARDENED_MIMALLOC=ON", "-DMIMALLOC_ROOT=$mimallocRoot",
+                "-DMIMALLOC_REDIRECT_SHA256=$($mimallocPin.RedirectSha256)",
+                '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release'
+        }
         New-Item -ItemType Directory -Force "$build/bin" | Out-Null
         Get-ChildItem -LiteralPath "$ssl/bin" -Filter 'lib*-3-x64.dll' -File |
             Copy-Item -Destination "$build/bin" -Force
+        if ($Mimalloc) {
+            Copy-Item -LiteralPath "$mimallocRoot/bin/mimalloc-secure.dll","$mimallocRoot/bin/mimalloc-redirect.dll" `
+                -Destination "$build/bin" -Force
+        }
         $cmakeArgs += '-DSKIP_LUA_DEFINITIONS_GENERATION=ON'
         Invoke-Checked $cmake $cmakeArgs 'configure.log'
     }
 
     if ($Stage -in 'Build','All') {
+        if ($Mimalloc -and -not ((Get-Content -LiteralPath "$build/CMakeCache.txt" -Raw).Contains('CHATTERINO_HARDENED_MIMALLOC:BOOL=ON'))) {
+            throw 'The selected build directory was not configured for secure mimalloc.'
+        }
         Invoke-Checked $cmake @('--build',$build,'--parallel',"$Jobs",'--verbose') 'build.log'
     }
     if ($Stage -in 'Deploy','Test','AstTest','Smoke','Audit','All') {

@@ -5,6 +5,42 @@ $roots = [ordered]@{
     qtsvg = Join-Path $qtWork 'qtsvg'
     qtimageformats = Join-Path $qtWork 'qtimageformats'
 }
+if ($Mimalloc) {
+    $roots['mimalloc'] = Join-Path $hard "b/mimalloc-v$($mimallocPin.Version)"
+    # The exact Qt/OpenSSL binaries were audited before their reproducible
+    # intermediates were removed. Bind that evidence to the deployed hashes.
+    foreach ($name in 'qtbase','qtsvg','qtimageformats') { $roots.Remove($name) }
+    $previous = Join-Path $output 'logs/master-hardened-qt6.12.1'
+    $past = @(Import-Csv -LiteralPath "$previous/image-mitigation-coverage.csv" |
+        Where-Object Origin -in 'Qt from source','OpenSSL')
+    $current = @(Import-Csv -LiteralPath "$logs/image-mitigation-coverage.csv" |
+        Where-Object Origin -in 'Qt from source','OpenSSL')
+    if ($past.Count -ne $current.Count -or $current.Count -lt 20) {
+        throw 'Previous Qt/OpenSSL image audit does not match the reused deployment.'
+    }
+    foreach ($image in $current) {
+        $match = @($past | Where-Object Image -eq $image.Image)
+        if ($match.Count -ne 1 -or $match[0].SHA256 -ne $image.SHA256 -or
+            $match[0].PdbGuid -ne $image.PdbGuid) {
+            throw "Reused dependency lacks matching compiler/COFF evidence: $($image.Image)"
+        }
+    }
+    $evidence = Join-Path $logs 'reused-dependency-evidence'
+    New-Item -ItemType Directory -Force $evidence | Out-Null
+    foreach ($file in 'coff-summary.csv','coff-evidence.csv','compiled-command-audit.csv',
+            'openssl-command-audit.txt','ninja-qtbase-commands.txt',
+            'ninja-qtsvg-commands.txt','ninja-qtimageformats-commands.txt') {
+        Copy-Item -LiteralPath "$previous/$file" -Destination $evidence -Force
+    }
+    $oldCommands = @(Import-Csv -LiteralPath "$evidence/compiled-command-audit.csv" |
+        Where-Object root -Match 'qt-6\.12\.1')
+    $oldCoff = @(Import-Csv -LiteralPath "$evidence/coff-summary.csv" |
+        Where-Object root -Match 'qt-6\.12\.1|openssl-3\.5\.10')
+    if (-not $oldCommands -or ($oldCommands | Where-Object { $_.required_missing -or $_.prohibited }) -or
+        $oldCoff.Count -lt 4 -or ($oldCoff | Where-Object { [int]$_.objects -le 0 })) {
+        throw 'Previous Qt/OpenSSL compiler or COFF evidence is incomplete.'
+    }
+}
 foreach ($package in Get-ChildItem -LiteralPath "$hard/conan-cache/p/b" -Directory) {
     $dir = Join-Path $package.FullName 'b/build/Release'
     if (Test-Path "$dir/build.ninja") {
@@ -92,7 +128,11 @@ foreach ($command in $sslLinks) {
     "OpenSSL x64 NASM invocations identified: $($asm.Count)"
 ) | Set-Content -LiteralPath "$logs/openssl-command-audit.txt"
 $sslBuild = Join-Path $hard "b/$openSslName"
-$auxiliaryImages = @("$ssl/bin/openssl.exe","$sslBuild/providers/legacy.dll","$sslBuild/providers/fips.dll")
+$auxiliaryImages = if ($Mimalloc) {
+    @("$ssl/bin/openssl.exe","$ssl/lib/ossl-modules/legacy.dll")
+} else {
+    @("$ssl/bin/openssl.exe","$sslBuild/providers/legacy.dll","$sslBuild/providers/fips.dll")
+}
 $sslAuxiliaryCoverage = foreach ($path in $auxiliaryImages) {
     $name = Split-Path -Leaf $path
     $report = (Invoke-Checked $dumpbin @('/HEADERS','/LOADCONFIG',$path)) -join "`n"
@@ -118,7 +158,8 @@ if ($sslAuxiliaryCoverage | Where-Object {
     -not ($_.X64 -and $_.LargeAddress -and $_.CET -and $_.ASLR -and $_.HighEntropy -and $_.DEP -and $_.Pdb) -or
         $_.CfgHeader -or $_.Fids -or $_.EhTable -or $_.EhTargets
 }) { throw 'An OpenSSL CLI or provider image has unexpected mitigation coverage.' }
-$coffRoots = @($roots.Values) + @((Join-Path $hard "b/$openSslName"))
+$coffRoots = @($roots.Values)
+if (-not $Mimalloc) { $coffRoots += Join-Path $hard "b/$openSslName" }
 Invoke-Checked $python (@("$PSScriptRoot/audit_hardened_objects.py",'--logs',$logs) + $coffRoots) 'coff-audit.log'
 
 $systemImports = Import-Csv -LiteralPath "$logs/runtime-imports.csv" |
@@ -142,3 +183,16 @@ $windowsCoverage = foreach ($path in @($systemImports) + @($systemLoaded) | Sort
     }
 }
 $windowsCoverage | Export-Csv -LiteralPath "$logs/windows-image-coverage.csv" -NoTypeInformation
+if ($Mimalloc) {
+    $manifest = Join-Path $logs 'embedded.manifest'
+    Invoke-Checked (Get-Command mt.exe).Source @('-nologo',"-inputresource:$deploy/chatterino.exe;#1","-out:$manifest")
+    [xml]$xml = Get-Content -LiteralPath $manifest -Raw
+    $heaps = @($xml.SelectNodes("//*[local-name()='heapType']"))
+    if ($heaps.Count -ne 1 -or
+        $heaps[0].NamespaceURI -cne 'http://schemas.microsoft.com/SMI/2020/WindowsSettings' -or
+        $heaps[0].InnerText -cne 'SegmentHeap') {
+        throw 'The embedded executable does not contain exactly one Microsoft 2020 SegmentHeap setting.'
+    }
+    'PASS: exactly one embedded Microsoft 2020 SegmentHeap setting.' |
+        Set-Content -LiteralPath "$logs/segment-heap-audit.txt"
+}

@@ -28,6 +28,10 @@ git submodule update --init --recursive
 .\tools\windows-hardened\Build-Chatterino.ps1 -Stage All -Jobs 6
 ```
 
+For the separate opt-in secure mimalloc variant, follow
+[the allocator build guide](../../docs/MIMALLOC.md). The default command above
+continues to use the Segment Heap build without mimalloc.
+
 The dependency stage downloads and verifies inputs, prepares the source trees,
 and builds the dependencies. It also runs the OpenSSL upstream test suite.
 Use `-Stage Conan`, `OpenSSL`, `OpenSSLTest`, or `Qt` to run the steps

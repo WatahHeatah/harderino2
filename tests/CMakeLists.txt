@@ -87,6 +87,11 @@ set(test_SOURCES
     )
 
 add_executable(${PROJECT_NAME} ${test_SOURCES})
+if (CHATTERINO_HARDENED_MIMALLOC)
+    target_include_directories(${PROJECT_NAME} PRIVATE "${MIMALLOC_ROOT}/include")
+    target_compile_definitions(${PROJECT_NAME} PRIVATE CHATTERINO_HARDENED_MIMALLOC)
+    target_link_libraries(${PROJECT_NAME} PRIVATE "${MIMALLOC_ROOT}/lib/mimalloc-secure.dll.lib")
+endif()
 
 if(CHATTERINO_SANITIZER_SUPPORT)
     add_sanitizers(${PROJECT_NAME})
