@@ -253,6 +253,8 @@ jobs:
       - name: Install dependencies (Windows)
         if: startsWith(matrix.os, 'windows')
         run: |
+          conan export tools/conan/boost
+          conan export tools/conan/hunspell
           mkdir build
           cd build
           conan install .. `

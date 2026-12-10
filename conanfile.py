@@ -6,7 +6,7 @@ from os import path
 
 class Chatterino(ConanFile):
     name = "Chatterino"
-    requires = "boost/1.86.0", "hunspell/1.7.2"
+    requires = "boost/1.92.0", "hunspell/1.7.6"
     settings = "os", "compiler", "build_type", "arch"
     default_options = {
         "with_benchmark": False,

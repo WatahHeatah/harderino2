@@ -108,6 +108,8 @@ Then in a terminal, configure conan to use `NMake Makefiles` as its generator:
 Open up your terminal with the Visual Studio environment variables (e.g. `x64 Native Tools Command Prompt for VS 2022`), cd to the cloned chatterino2 directory and run the following commands:
 
 ```cmd
+conan export tools/conan/boost
+conan export tools/conan/hunspell
 mkdir build
 cd build
 conan install .. -s build_type=Release -c tools.cmake.cmaketoolchain:generator="NMake Makefiles" --build=missing --output-folder=.
@@ -192,8 +194,10 @@ Install [conan](https://conan.io/downloads.html) and make sure it's in your `PAT
 
 Clone the repository as described in the readme. Open a terminal in the cloned folder and enter the following commands:
 
-1. `mkdir build && cd build`
-2. `conan install .. -s build_type=Debug`
+1. `conan export tools/conan/boost`
+2. `conan export tools/conan/hunspell`
+3. `mkdir build && cd build`
+4. `conan install .. -s build_type=Debug`
 
 Now open the project in CLion. You will be greeted with the _Open Project Wizard_. Set the _CMake Options_ to
 
