@@ -21,8 +21,9 @@ Microsoft documents 14.52 as LTS and available through the Visual Studio
 MSVC 14.52 x64/x86 component explicitly, the Windows 11 SDK 10.0.28000.0,
 and C++ CMake tools. The build selects 14.52 explicitly via `vcvars64.bat`,
 validates the compiler and linker, and supports serviced 14.52 updates.
-The host already had stable 18.12.1 with both toolsets installed alongside
-each other, so it required no tool installation.
+The host already had stable 18.12.1 (18.12.12412.261) with both toolsets
+installed alongside each other. Stage 1 used that installed servicing
+level by agreement. The newer Stable channel update was deferred.
 [MSVC 14.52 LTS](https://learn.microsoft.com/en-us/cpp/overview/what-s-new-for-msvc) ·
 [Visual Studio 2026 release history](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)
 
@@ -59,4 +60,69 @@ reproduction commands. Native builds, dependency working copies,
 installs, and the Conan cache use `deps/hardened-msvc-14.52`. The stage
 reuses hash-verified archives and tool installations. It generates a
 separate application build, deployment, symbols, and verification logs
-under the `master-hardened-msvc` name.
+under the `master-hardened-msvc` name. Use a fresh dependency root and
+application build directory when changing the serviced compiler build.
+
+## Verification
+
+The executable was built from `02696f6b6080288feaa71d304d47de22c184e3c0`,
+with SHA-256 `B48B38FC35918B2D24B57DA05F9A2660278521ED7B3B1336DFBFA47BAC274AF3`.
+The CMake compiler records, OpenSSL compiler banners, and deployed
+native image headers confirmed MSVC 19.52 and the 14.52 linker. The
+results report is a separate documentation commit.
+
+| Check | Result |
+| --- | --- |
+| Chatterino CTest | 793 passed, including all 12 TLS preference cases, with zero CTest skips |
+| EventSub Python | 6 passed with Python 3.12.10 and libclang 21.1.8 |
+| Qt regressions | 22 CTest targets passed: 10 QtBase, 2 native Windows, 5 Qt SVG, 5 Image Formats |
+| OpenSSL upstream | PASS. The harness reported 349 recipe files and 4,698 TAP tests. There were 26 recipe-level skips for platform, locale, optional features, or external suites. |
+| Conan native checks | Rebuilt zlib and Hunspell fixtures passed |
+| Ordinary Conan/CMake | Resolved and configured separately with the Qt SDK, then compiled `chatterino-lib-version` |
+| Packaged networking | Loopback HTTPS passed on TLS 1.2 and 1.3 with Qt reporting OpenSSL 3.5.10 at compile time and runtime. Portable secure WebSocket echo passed. |
+| Portable runtime | Started under a Windows-only PATH and shut down with exit code 0. Every packaged DLL import resolved. |
+| Segment Heap | Exactly one embedded `heapType` set to `SegmentHeap` in the Microsoft 2020 WindowsSettings namespace |
+
+The audits covered 2,501 built compiler commands and 5,644 COFF objects
+and archives. The OpenSSL audit identified 114 native NASM x64 invocations.
+The locally built executable and Qt images retain CFG, EH continuation,
+CET, ASLR, high-entropy ASLR, and DEP. The application has 12,434 CFG
+function IDs and 57 EH continuation targets. Process CFG and hardware
+shadow stacks were active in compatibility mode on this host. OpenSSL's
+existing CFG and EH continuation exceptions are unchanged. The Windows
+package includes nine Microsoft-supplied runtime or DirectX DLLs,
+including VC runtime 14.52.37029. Those binaries were audited separately
+as vendor inputs. All 25 locally built deployment images differ by
+SHA-256 from their counterparts in the 14.44 package. No new hardening
+exceptions were needed.
+
+## Performance comparison
+
+Five alternating paired samples followed a warm-up on the same Windows
+x64 machine. Both builds used the same application source, dependency
+versions, empty portable profiles, and Windows-only PATH. Memory was
+sampled 500 ms after the first window. OpenSSL throughput used a common
+processor affinity, 16 KiB buffers, and two seconds per algorithm.
+
+| Median | MSVC 14.44 | MSVC 14.52 | Change |
+| --- | ---: | ---: | ---: |
+| First window | 497.16 ms | 433.70 ms | -12.76% |
+| Working set | 76.61 MiB | 76.76 MiB | +0.20% |
+| Private memory | 40.33 MiB | 40.48 MiB | +0.37% |
+| AES-128-GCM | 26,640.70 MiB/s | 26,910.99 MiB/s | +1.01% |
+| ChaCha20-Poly1305 | 6,331.41 MiB/s | 6,322.89 MiB/s | -0.13% |
+| SHA-256 | 2,522.06 MiB/s | 2,530.52 MiB/s | +0.34% |
+
+The new build showed a shorter time to first window in this sample.
+Memory and cryptographic throughput differed little. These measurements
+describe a single host and workload.
+
+## Outputs and retained evidence
+
+The application deployment is `dist/master-hardened-msvc`. Matching
+private symbols are under `symbols/master-hardened-msvc`. Logs retain the
+full recursive submodule inventory, dependency package revisions, and
+binary-by-binary mitigation results. In this workspace, the staging logs
+are under `build/msvc-stage/logs/master-hardened-msvc` and the dependency
+logs are under `logs/msvc-14.52`. The new dependency caches, source
+archives, and verified working copies remain available for subsequent work.
