@@ -1,5 +1,4 @@
 # Compile test drivers against the exact static archives built by Conan.
-$conanOutput = Join-Path $hard 'conan'
 function Get-PackageFolder([string] $File, [string] $Package) {
     $folder = Get-Content "$conanOutput/$File" |
         Select-String "set\($($Package)_PACKAGE_FOLDER_RELEASE `"([^`"]+)`"\)" |
@@ -10,7 +9,7 @@ function Get-PackageFolder([string] $File, [string] $Package) {
 
 $zlibPackage = Get-PackageFolder 'ZLIB-release-x86_64-data.cmake' 'zlib'
 $hunspell = Get-PackageFolder 'hunspell-release-x86_64-data.cmake' 'hunspell'
-$folder = Join-Path $work 'conan-checks'
+$folder = Join-Path $output 'build/dependencies-stage2-checks'
 New-Item -ItemType Directory -Force $folder | Out-Null
 $cl = (Get-Command cl.exe).Source
 $options = @('/nologo','/O2','/Ob2','/MD') + ($hardCompilerFlags -split ' ')
@@ -59,8 +58,18 @@ try {
         "$zlibPackage/lib/zlib.lib", '/Fe:zlib-example.exe') + $link) 'zlib-test-build.log'
     Invoke-DependencyCommand "$folder/zlib-example.exe" @('test.gz') 'zlib-test.log'
     Invoke-DependencyCommand $cl ($options + @('/EHsc','/DHUNSPELL_STATIC',"/I$hunspell/include",
-        'check-hunspell.cpp',"$hunspell/lib/hunspell.lib",'/Fe:check-hunspell.exe') + $link) 'hunspell-test-build.log'
+        'check-hunspell.cpp',"$hunspell/lib/hunspell-1.7.lib",'/Fe:check-hunspell.exe') + $link) 'hunspell-test-build.log'
     Invoke-DependencyCommand "$folder/check-hunspell.exe" @($hunspellCorpus,'base') 'hunspell-test.log'
+    Invoke-DependencyCommand "$folder/check-hunspell.exe" @($hunspellCorpus,'base_utf') 'hunspell-test-utf8.log'
+    foreach ($test in 'gh1032','gh1058','gh1055','gh1155','gh616_api') {
+        $case = $test -replace '_api$',''
+        Invoke-DependencyCommand $cl ($options + @('/EHsc','/DHUNSPELL_STATIC',"/I$hunspell/include/hunspell",
+            "$hunspellCorpus/$case.cxx","$hunspell/lib/hunspell-1.7.lib","/Fe:$test.exe") + $link) "hunspell-$test-build.log"
+        $fixture = if ($test -eq 'gh1055') { $hunspellCorpus } else {
+            Join-Path $hunspellCorpus $case
+        }
+        Invoke-DependencyCommand "$folder/$test.exe" @($fixture) "hunspell-$test.log"
+    }
 } finally {
     Pop-Location
 }

@@ -7,5 +7,6 @@ $python = Join-Path $deps 'python-3.12.10/tools/python.exe'
 $qtPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedQt.psd1"
 $qtVersion = $qtPin.Version
 $hard = Join-Path $deps 'hardened-msvc-14.52'
+$conanOutput = Join-Path $hard 'conan-stage2'
 $qt = Join-Path $hard "qt-$qtVersion"
 $qtWork = Join-Path $hard "b/qt-$qtVersion"

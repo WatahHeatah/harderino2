@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = 'master-hardened-msvc'
+$variant = 'master-hardened-dependencies'
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -53,7 +53,6 @@ try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
     $ssl = Join-Path $hard $openSslName
-    $conanOutput = Join-Path $hard 'conan'
     foreach ($artifact in "$ssl/bin/libssl-3-x64.dll","$ssl/bin/libcrypto-3-x64.dll",
             "$ssl/include/openssl/opensslv.h","$ssl/lib/libssl.lib","$ssl/lib/libcrypto.lib",
             "$QtRoot/lib/cmake/Qt6Svg/Qt6SvgConfig.cmake",
@@ -111,6 +110,7 @@ try {
         $cmakeArgs = @(
             '-S', $source, '-B', $build, '-G', 'Ninja',
             '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release', '-DBUILD_TESTS=ON',
+            '-DCHATTERINO_SPELLCHECK=ON',
             '-DCMAKE_C_COMPILER=cl.exe', '-DCMAKE_CXX_COMPILER=cl.exe',
             "-DCMAKE_MAKE_PROGRAM=$ninja",
             "-DPython3_EXECUTABLE=$python", '-DSKIP_JSON_GENERATION=ON',

@@ -5,14 +5,17 @@ $roots = [ordered]@{
     qtsvg = Join-Path $qtWork 'qtsvg'
     qtimageformats = Join-Path $qtWork 'qtimageformats'
 }
-foreach ($package in Get-ChildItem -LiteralPath "$hard/conan-cache/p/b" -Directory) {
-    $dir = Join-Path $package.FullName 'b/build/Release'
-    if (Test-Path "$dir/build.ninja") {
-        $roots[$package.Name] = $dir
-        if (-not (Test-Path "$dir/compile_commands.json")) {
-            & $ninja -C $dir -t compdb -x | Set-Content "$dir/compile_commands.json"
-            if ($LASTEXITCODE -ne 0) { throw "Unable to export compiler commands for $dir." }
-        }
+$conanGraph = Get-Content -LiteralPath "$conanOutput/graph.json" -Raw | ConvertFrom-Json
+foreach ($package in $conanGraph.graph.nodes.PSObject.Properties.Value |
+         Where-Object { $_.name -in 'hunspell','zlib' }) {
+    $dir = Join-Path (Split-Path $package.package_folder) 'b/build/Release'
+    if (-not (Test-Path "$dir/build.ninja")) {
+        throw "No build evidence for $($package.ref) at $dir."
+    }
+    $roots[$package.name] = $dir
+    if (-not (Test-Path "$dir/compile_commands.json")) {
+        & $ninja -C $dir -t compdb -x | Set-Content "$dir/compile_commands.json"
+        if ($LASTEXITCODE -ne 0) { throw "Unable to export compiler commands for $dir." }
     }
 }
 

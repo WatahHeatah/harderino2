@@ -21,6 +21,8 @@ function Invoke-DependencyCommand {
     param([string] $Tool, [string[]] $Arguments, [string] $Log)
     $logRoot = if ($Log -match '^qt(base|svg|imageformats)-') {
         Join-Path $dependencyRoot "logs/msvc-14.52/qt-$qtVersion"
+    } elseif ($Log -match '^(conan|hunspell|zlib)-') {
+        Join-Path $output 'logs/dependencies-stage2'
     } else { $hardLogs }
     New-Item -ItemType Directory -Force $logRoot | Out-Null
     $path = Join-Path $logRoot $Log
@@ -35,12 +37,18 @@ function Invoke-DependencyCommand {
 try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
+    $toolLog = if ($Stage -in 'Conan','ConanTest') {
+        Join-Path $output 'logs/dependencies-stage2'
+    } else { Split-Path $hardLogs }
+    New-Item -ItemType Directory -Force $toolLog | Out-Null
     @(
         "Compiler: $((Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion)"
         "Linker: $((Get-Item (Get-Command link.exe).Source).VersionInfo.FileVersion)"
         "Toolset: $env:VCToolsVersion"
         "Windows SDK: $env:WindowsSDKVersion"
-    ) | Set-Content -LiteralPath (Join-Path (Split-Path $hardLogs) 'native-tools.txt')
+        "Windows SDK servicing (mt.exe): $((Get-Item (Get-Command mt.exe).Source).VersionInfo.FileVersion)"
+        "Windows SDK servicing (rc.exe): $((Get-Item (Get-Command rc.exe).Source).VersionInfo.FileVersion)"
+    ) | Set-Content -LiteralPath (Join-Path $toolLog 'native-tools.txt')
     if ($Stage -in 'Qt','All','OpenSSL') {
         $sourceStage = switch ($Stage) {
             'Qt' { 'Qt' }
