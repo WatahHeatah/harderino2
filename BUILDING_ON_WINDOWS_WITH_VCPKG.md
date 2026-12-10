@@ -2,9 +2,11 @@
 
 This will require more than 30 GB of free space on your hard drive.
 
-The scoped registry in [vcpkg-configuration.json](vcpkg-configuration.json) selects
+The scoped registries in [vcpkg-configuration.json](vcpkg-configuration.json) select
 Qt 6.12.0 LTS (Qt Base 6.12.0#1, Qt SVG and Qt Image Formats 6.12.0) and
-OpenSSL 3.5.10 LTS. Other ports use the default baseline.
+OpenSSL 3.5.10 LTS, plus Boost 1.92.0, Hunspell 1.7.5 and zlib 1.4. Hunspell 1.7.5
+is the newest Hunspell port at the selected registry revision. Other ports use
+the default baseline.
 
 ## Prerequisites
 

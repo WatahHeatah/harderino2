@@ -6,6 +6,12 @@
       "repository": "https://github.com/microsoft/vcpkg",
       "baseline": "d7174ea7ca8398c3aa270ce7d8e48470913fd71b",
       "packages": ["openssl", "qtbase", "qtimageformats", "qtsvg"]
+    },
+    {
+      "kind": "git",
+      "repository": "https://github.com/microsoft/vcpkg",
+      "baseline": "c36b16e186507d561b18f6034d98639ec123cfda",
+      "packages": ["boost-*", "hunspell", "vcpkg-boost", "zlib"]
     }
   ]
 }
