@@ -8,6 +8,8 @@ if (MagicEnum_FOUND)
     add_library(MagicEnum INTERFACE IMPORTED)
     set_target_properties(MagicEnum PROPERTIES
         INTERFACE_INCLUDE_DIRECTORIES "${MagicEnum_INCLUDE_DIR}"
+        # Preserve flag reflection and the Lua enum table layout from 0.9.
+        INTERFACE_COMPILE_DEFINITIONS MAGIC_ENUM_NO_NAMED_ZERO_IN_FLAGS
         )
 endif ()
 
