@@ -153,13 +153,13 @@ jobs:
         include:
           # macOS
           - os: macos-26
-            qt-version: 6.11.1
+            qt-version: 6.12.1
             force-lto: false
             skip-artifact: false
             skip-crashpad: false
           # Windows
           - os: windows-latest
-            qt-version: 6.8.3
+            qt-version: 6.12.1
             force-lto: false
             skip-artifact: false
             skip-crashpad: false
@@ -208,6 +208,9 @@ jobs:
           cache-key-prefix: ${{ runner.os }}-QtCache-${{ matrix.qt-version }}-v2
           modules: qtimageformats
           version: ${{ matrix.qt-version }}
+          # Required for the Qt 6.11+ repository layout until
+          # aqtinstall publishes a release containing PR #1000.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
 
       # WINDOWS
       - name: Enable Developer Command Prompt (Windows)

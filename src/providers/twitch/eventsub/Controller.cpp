@@ -6,6 +6,7 @@
 
 #include "Application.hpp"
 #include "common/Args.hpp"
+#include "common/network/TlsPreferences.hpp"
 #include "common/QLogging.hpp"
 #include "common/Version.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -546,7 +547,14 @@ void Controller::createConnection(std::string host, std::string port,
     try
     {
         boost::asio::ssl::context sslContext{
-            boost::asio::ssl::context::tlsv12_client};
+            boost::asio::ssl::context::tls_client};
+        if (SSL_CTX_set_min_proto_version(sslContext.native_handle(),
+                                          TLS1_2_VERSION) != 1)
+        {
+            qCWarning(LOG) << "Could not set the EventSub TLS minimum version";
+            return;
+        }
+        tls::configureNativeClientPreferences(sslContext.native_handle());
 
 #ifndef NDEBUG
         if (!getApp()->getArgs().useLocalEventsub)

@@ -60,6 +60,7 @@ target_link_libraries(${PROJECT_NAME}
         PUBLIC
         Qt${MAJOR_QT_VERSION}::Core
         Boost::headers
+        $<$<BOOL:${VCPKG_TARGET_TRIPLET}>:Boost::json>
         OpenSSL::SSL
         OpenSSL::Crypto
         )
