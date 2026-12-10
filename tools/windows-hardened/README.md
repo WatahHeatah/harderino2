@@ -63,6 +63,7 @@ See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
 | Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
 | Conan | 2.28.1. Boost 1.92.0 headers, zlib 1.4 and Hunspell 1.7.6 static libraries from locked recipes in the hardened cache. The hardened application enables spellchecking. |
+| Plugin runtime | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../LUA_MODERNIZATION.md). |
 | OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, and the 14.52 toolset's NMake. |
 | Test tools | Python 3.12.10, libclang runtime 21.1.8, pytest 9.0.3, httpbox 0.2.1, PubSub test server 1.0.12. |
 
