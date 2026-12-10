@@ -25,16 +25,21 @@
 #    include "mocks/TwitchIrcServer.hpp"
 #    include "NetworkHelpers.hpp"
 #    include "singletons/Logging.hpp"
+#    include "singletons/Paths.hpp"
 #    include "singletons/WindowManager.hpp"
 #    include "Test.hpp"
 
 #    include <lauxlib.h>
+#    include <QCoreApplication>
+#    include <QEvent>
+#    include <QFile>
 #    include <sol/state_view.hpp>
 #    include <sol/table.hpp>
 
 #    include <memory>
 #    include <optional>
 #    include <utility>
+#    include <variant>
 
 using namespace chatterino;
 using chatterino::mock::MockChannel;
@@ -1479,6 +1484,101 @@ TEST_F(PluginTest, LuaVersion)
     ASSERT_TRUE(lua->script("check_it()").valid());
 
     static_assert(LUA_VERSION_NUM >= 504);
+}
+
+TEST(PluginLifecycle, LoadsReloadsAndDisables)
+{
+    testlib::PluginApplication app(TEST_SETTINGS);
+    const auto flushNotifications = qScopeGuard([] {
+        QCoreApplication::sendPostedEvents(QCoreApplication::instance(),
+                                           QEvent::MetaCall);
+    });
+    auto *controller = app.getPlugins();
+    QDir pluginDir(QDir(app.getPaths().pluginsDirectory).filePath("test"));
+    ASSERT_TRUE(pluginDir.mkpath("."));
+    const auto writeFile = [&](const QString &name, const QByteArray &contents) {
+        QFile file(pluginDir.filePath(name));
+        return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+               file.write(contents) == contents.size();
+    };
+    ASSERT_TRUE(writeFile("info.json", R"json({
+        "name": "Local lifecycle test",
+        "description": "Exercises the plugin loader",
+        "authors": ["Chatterino tests"],
+        "license": "MIT",
+        "version": "1.0.0"
+    })json"));
+    ASSERT_TRUE(writeFile("init.lua", R"lua(
+        assert(os == nil and loadfile == nil and dofile == nil)
+        assert(debug.getregistry == nil and io.stdin == nil and io.stdout == nil)
+        assert(package.path == "" and package.cpath == "")
+        generation = "first"
+    )lua"));
+    const auto activePlugin = [&]() -> Plugin * {
+        const auto &plugins = controller->allPlugins();
+        const auto it = plugins.find("test");
+        if (it == plugins.end())
+        {
+            return nullptr;
+        }
+        const auto *plugin = std::get_if<PluginPtr>(&it->second);
+        return plugin ? plugin->get() : nullptr;
+    };
+
+    controller->initialize(app.settings);
+    auto *plugin = activePlugin();
+    ASSERT_NE(plugin, nullptr);
+    ASSERT_TRUE(plugin->error().isNull());
+    EXPECT_EQ(sol::state_view(plugin->state())["generation"].get<QString>(),
+              "first");
+    const auto first = plugin->weakRef();
+
+    ASSERT_TRUE(writeFile("init.lua", "error('synthetic load failure')"));
+    ASSERT_TRUE(controller->reload("test"));
+    EXPECT_FALSE(first.isAlive());
+    plugin = activePlugin();
+    ASSERT_NE(plugin, nullptr);
+    EXPECT_TRUE(plugin->error().contains("synthetic load failure"));
+    const auto failed = plugin->weakRef();
+
+    ASSERT_TRUE(writeFile("init.lua", "generation = 'second'"));
+    ASSERT_TRUE(controller->reload("test"));
+    EXPECT_FALSE(failed.isAlive());
+    plugin = activePlugin();
+    ASSERT_NE(plugin, nullptr);
+    ASSERT_TRUE(plugin->error().isNull());
+    EXPECT_EQ(sol::state_view(plugin->state())["generation"].get<QString>(),
+              "second");
+    const auto second = plugin->weakRef();
+
+    app.settings.pluginsEnabled = false;
+    EXPECT_TRUE(controller->allPlugins().empty());
+    EXPECT_FALSE(second.isAlive());
+}
+
+TEST_F(PluginTest, ReleasesMessageUserdataOnCollectionAndUnload)
+{
+    configure();
+
+    const auto transferMessage = [&](const char *name) {
+        auto message = std::make_shared<Message>();
+        this->lua->set(name, message);
+        return std::weak_ptr<Message>(message);
+    };
+    const auto collected = transferMessage("collected_message");
+    ASSERT_FALSE(collected.expired());
+    ASSERT_TRUE(this->lua->do_string(R"lua(
+        collected_message = nil
+        collectgarbage("collect")
+    )lua").valid());
+    EXPECT_TRUE(collected.expired());
+
+    const auto unloaded = transferMessage("unloaded_message");
+    ASSERT_FALSE(unloaded.expired());
+    this->lua.reset();
+    this->rawpl = nullptr;
+    ASSERT_TRUE(this->app->removePlugin("test"));
+    EXPECT_TRUE(unloaded.expired());
 }
 
 TEST_F(PluginTest, ChannelOnDisplayNameChanged)
