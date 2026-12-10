@@ -5,6 +5,12 @@ current checkout. Its initial upstream base is
 `076b20810abbcf906a4b340cbb176ae1f9f1e805`. The ordinary upstream CMake and
 Conan entry points are unchanged.
 
+The unified build uses the [upstream TLS modernization](../../docs/TLS_MODERNIZATION.md)
+for hybrid key exchange, hardware-aware cipher ordering, and TLS 1.2 fallback.
+The [standard Windows build](../../BUILDING_ON_WINDOWS.md) uses Qt 6.12.1.
+The [vcpkg build](../../BUILDING_ON_WINDOWS_WITH_VCPKG.md) uses Qt 6.12.0.
+Both use OpenSSL 3.5.10 in their updated configurations.
+
 ## Prerequisites and build
 
 Use 64-bit Windows, PowerShell 7.3 or newer, Git for Windows with its bundled
@@ -37,8 +43,8 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/master-hardened-qt6.12.1/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/master-hardened-qt6.12.1/`, and the build and
+`.hardened/dist/master-unified-hardened/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-unified-hardened/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
