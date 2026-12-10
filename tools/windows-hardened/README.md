@@ -43,8 +43,8 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/master-hardened-dependencies/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/master-hardened-dependencies/`, and the build and
+`.hardened/dist/master-hardened-lua/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-hardened-lua/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
