@@ -1,8 +1,7 @@
 # Dot-source after loading the workspace paths and the MSVC environment.
-$hard = Join-Path $deps 'hardened'
 $openSslPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
 $openSslName = "openssl-$($openSslPin.Version)"
-$hardLogs = Join-Path $dependencyRoot "logs/master-hardened-$($openSslPin.Version)"
+$hardLogs = Join-Path $dependencyRoot "logs/msvc-14.52/openssl-$($openSslPin.Version)"
 New-Item -ItemType Directory -Force $hard,$hardLogs | Out-Null
 
 $hardCompilerFlags = '/GS /sdl /guard:cf /guard:ehcont /Z7'
@@ -10,7 +9,7 @@ $hardImageFlags = '/CETCOMPAT /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /DEBUG:FULL 
 $hardLinkerFlags = "/GUARD:CF /GUARD:EHCONT $hardImageFlags"
 
 # Prevent externally injected options from bypassing the build configuration.
-$injectedOptionNames = 'CL','_CL_','LINK','_LINK_','CFLAGS','CXXFLAGS','LDFLAGS','CPPFLAGS','ASFLAGS','ASMFLAGS'
+$injectedOptionNames = 'CL','_CL_','LINK','_LINK_','CC','CXX','CFLAGS','CXXFLAGS','LDFLAGS','CPPFLAGS','ASFLAGS','ASMFLAGS'
 foreach ($name in $injectedOptionNames) {
     [Environment]::SetEnvironmentVariable($name, $null, 'Process')
 }

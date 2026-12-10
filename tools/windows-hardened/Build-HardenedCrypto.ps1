@@ -11,7 +11,7 @@ if ($Stage -in 'Conan','All' -or ($Stage -eq 'OpenSSL' -and
          -not (Test-Path "$conanOutput/graph.json")))) {
     New-Item -ItemType Directory -Force $conanOutput | Out-Null
     $msvc = (Get-Item (Get-Command cl.exe).Source).VersionInfo
-    $profile = Join-Path $conanOutput 'msvc-v143.profile'
+    $profile = Join-Path $conanOutput 'msvc-14.52.profile'
     $compileOptions = ConvertTo-Json -InputObject ($hardCompilerFlags -split ' ') -Compress
     $linkOptions = ConvertTo-Json -InputObject ($hardLinkerFlags -split ' ') -Compress
     @(
@@ -26,6 +26,7 @@ if ($Stage -in 'Conan','All' -or ($Stage -eq 'OpenSSL' -and
         'compiler.runtime_type=Release'
         '[conf]'
         "tools.microsoft.msbuild:vs_version=$($env:VisualStudioVersion.Split('.')[0])"
+        "tools.microsoft:winsdk_version=$($env:WindowsSDKVersion.TrimEnd('\'))"
         "tools.microsoft:msvc_update=$($msvc.FileMinorPart % 10)"
         'tools.cmake.cmaketoolchain:generator=Ninja'
         "tools.build:jobs=$Jobs"
@@ -74,7 +75,6 @@ if ($Stage -in 'OpenSSL','OpenSSLTest','All') {
     $env:LANG = 'C'
     $env:LC_ALL = 'C'
     $env:LC_CTYPE = 'C'
-    $jom = Join-Path $hard 'jom/jom.exe'
     $nmake = (Get-Command nmake.exe).Source
 
     if ($Stage -in 'OpenSSL','All') {
@@ -104,11 +104,9 @@ if ($Stage -in 'OpenSSL','OpenSSLTest','All') {
             [Environment]::SetEnvironmentVariable('CFLAGS',$null,'Process')
             [Environment]::SetEnvironmentVariable('LDFLAGS',$null,'Process')
             Invoke-DependencyCommand $perl.FullName @('configdata.pm','--dump') 'openssl-configdata.log'
-            if ($Jobs -eq 1) {
-                Invoke-DependencyCommand $nmake @('build_sw') 'openssl-build.log'
-            } else {
-                Invoke-DependencyCommand $jom @('/J',"$Jobs") 'openssl-build.log'
-            }
+            # The upstream makefile shares compiler PDBs between targets.
+            # Parallel Jom can produce C1041 even with /FS on this toolset.
+            Invoke-DependencyCommand $nmake @('build_sw') 'openssl-build.log'
             Invoke-DependencyCommand $nmake @('install_sw') 'openssl-install.log'
         } finally {
             Pop-Location

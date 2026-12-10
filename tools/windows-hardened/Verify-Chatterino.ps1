@@ -258,11 +258,13 @@ if ($Stage -in 'Smoke','All') {
     } finally {
         if ($process) {
             if (-not $process.HasExited) {
-                if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(5000)) {
+                $graceful = $process.CloseMainWindow() -and $process.WaitForExit(10000)
+                if (-not $graceful) {
                     $process.Kill()
                     [void]$process.WaitForExit(5000)
                 }
             }
+            $exitCode = $process.ExitCode
             if ($Hardened -and $debugRead -and $debugRead.Wait(5000)) {
                 $debugRead.Result | Set-Content -LiteralPath "$logs/smoke-application.log"
             }
@@ -276,6 +278,11 @@ if ($Stage -in 'Smoke','All') {
             $socketFixture.Dispose()
         }
     }
+    if (-not $graceful -or $exitCode -ne 0) {
+        throw "Portable GUI did not close cleanly (exit code $exitCode)."
+    }
+    'PASS: portable GUI shut down with exit code 0.' |
+        Set-Content -LiteralPath "$logs/shutdown.log"
 }
 
 if ($Hardened -and $Stage -in 'Audit','All') {

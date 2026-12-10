@@ -14,8 +14,8 @@ Both use OpenSSL 3.5.10 in their updated configurations.
 ## Prerequisites and build
 
 Use 64-bit Windows, PowerShell 7.3 or newer, Git for Windows with its bundled
-GnuPG, and the Visual Studio C++ workload. Install the x64 MSVC v143 14.44
-component, Windows SDK, and C++ CMake tools. The scripts discover Visual Studio
+GnuPG, and the Visual Studio 2026 C++ workload. Install stable MSVC 14.52
+x64/x86, Windows SDK 10.0.28000.0, and C++ CMake tools. The scripts discover Visual Studio
 and its CMake and Ninja. They restore process environment variables on exit.
 Use a short checkout and output path for long dependency build paths.
 
@@ -32,8 +32,8 @@ The dependency stage downloads and verifies inputs, prepares the source trees,
 and builds the dependencies. It also runs the OpenSSL upstream test suite.
 Use `-Stage Conan`, `OpenSSL`, `OpenSSLTest`, or `Qt` to run the steps
 individually. The optional `QtTest` and `ConanTest` stages exercise the
-configured Qt test targets and the upstream zlib and Hunspell fixtures. Use
-`-Jobs 1` for the serial OpenSSL build if memory is limited.
+configured Qt test targets and the upstream zlib and Hunspell fixtures.
+OpenSSL compiles serially with NMake to avoid shared PDB contention.
 
 The application stage configures Release, compiles, deploys, runs CTest and
 EventSub pytest, starts a temporary portable copy, and audits the package.
@@ -43,25 +43,27 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/master-unified-hardened/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/master-unified-hardened/`, and the build and
+`.hardened/dist/master-hardened-msvc/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-hardened-msvc/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
 workspace built with matching pins and configuration. Keep the cache in
 its original location because generated CMake files can contain resolved
 paths. A normal incremental rebuild runs the application command with the
-same dependency root.
+same dependency root. Native dependencies, working sources and Conan packages
+for this toolchain are staged under `deps/hardened-msvc-14.52` in that root.
+See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
 
 ## Dependency pins
 
 | Component | Version and configuration |
 | --- | --- |
-| Compiler | MSVC v143 14.44, x64 Release, dynamic CRT. Verified with MSVC 19.44.35230, SDK 10.0.28000.0, CMake 4.3.1 and Ninja 1.13.2. |
+| Compiler | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37029, linker 14.52.37029, SDK 10.0.28000.0, CMake 4.3.1-msvc1 and Ninja 1.13.2. |
 | Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
 | Conan | 2.28.1. Boost 1.86.0 headers, zlib 1.4 and Hunspell 1.7.2 static libraries from locked recipes in a separate cache. Hunspell is available for optional spellcheck. |
-| OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, Jom 1.1.7. |
+| OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, and the 14.52 toolset's NMake. |
 | Test tools | Python 3.12.10, libclang runtime 21.1.8, pytest 9.0.3, httpbox 0.2.1, PubSub test server 1.0.12. |
 
 The archive checksums, OpenSSL signing fingerprint and Conan recipe revisions

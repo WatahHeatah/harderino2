@@ -12,7 +12,6 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 if (-not (Test-Path $python)) { throw 'Run Initialize-Tools.ps1 first.' }
 $downloads = Join-Path $downloads 'hardened'
-$hard = Join-Path $deps 'hardened'
 $sources = Join-Path $hard 'sources'
 New-Item -ItemType Directory -Force $downloads,$sources | Out-Null
 $pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
@@ -66,14 +65,6 @@ if ($Stage -in 'All','OpenSSL') {
     $signature | Set-Content (Join-Path $downloads "$release-signature.log")
 
     Prepare-Source $release $releaseArchive $pin.Sha256
-    $jomArchive = Join-Path $downloads 'jom-1.1.7.zip'
-    Save-ReleaseAsset 'https://download.qt.io/official_releases/jom/jom_1_1_7.zip' $jomArchive
-    if ((Get-FileHash -LiteralPath $jomArchive).Hash -ne '4c8af345586a9a08fbfd2f613fcac748226d91a75627aa3581b297dd513046fe') {
-        throw 'Jom archive SHA-256 mismatch.'
-    }
-    if (-not (Test-Path "$hard/jom/jom.exe")) {
-        Expand-Archive -LiteralPath $jomArchive -DestinationPath "$hard/jom" -Force
-    }
 }
 
 if ($Stage -in 'All','Qt') {

@@ -18,6 +18,12 @@ foreach ($package in Get-ChildItem -LiteralPath "$hard/conan-cache/p/b" -Directo
 
 foreach ($entry in $roots.GetEnumerator()) {
     $path = $entry.Value
+    $compilerRecords = @(Get-ChildItem "$path/CMakeFiles/*" -Include 'CMakeCCompiler.cmake','CMakeCXXCompiler.cmake' -File -Recurse)
+    if (-not $compilerRecords -or ($compilerRecords | Where-Object {
+        (Get-Content -LiteralPath $_.FullName -Raw) -notmatch 'set\(CMAKE_(C|CXX)_COMPILER_VERSION "19\.52\.\d+(?:\.\d+)?"\)'
+    })) {
+        throw "CMake does not record the MSVC 19.52 compiler for $path."
+    }
     $commandLog = Join-Path $logs "ninja-$($entry.Key)-commands.txt"
     & $ninja -C $path -t commands | Set-Content -LiteralPath $commandLog
     if ($LASTEXITCODE -ne 0) { throw "Unable to export Ninja commands for $path." }
@@ -99,6 +105,7 @@ $sslAuxiliaryCoverage = foreach ($path in $auxiliaryImages) {
     $report | Set-Content -LiteralPath "$binaryLogs/openssl-build-$name.txt"
     [pscustomobject]@{
         Image = $name
+        LinkerVersion = [regex]::Match($report,'(?m)^\s*(\d+\.\d+) linker version').Groups[1].Value
         SHA256 = (Get-FileHash -LiteralPath $path).Hash
         X64 = $report -match '8664 machine \(x64\)'
         LargeAddress = $report -match 'Application can handle large \(>2GB\) addresses'
@@ -115,7 +122,8 @@ $sslAuxiliaryCoverage = foreach ($path in $auxiliaryImages) {
 }
 $sslAuxiliaryCoverage | Export-Csv -LiteralPath "$logs/openssl-build-images.csv" -NoTypeInformation
 if ($sslAuxiliaryCoverage | Where-Object {
-    -not ($_.X64 -and $_.LargeAddress -and $_.CET -and $_.ASLR -and $_.HighEntropy -and $_.DEP -and $_.Pdb) -or
+    -not ($_.X64 -and $_.LargeAddress -and $_.CET -and $_.ASLR -and $_.HighEntropy -and $_.DEP -and $_.Pdb -and
+        $_.LinkerVersion -eq '14.52') -or
         $_.CfgHeader -or $_.Fids -or $_.EhTable -or $_.EhTargets
 }) { throw 'An OpenSSL CLI or provider image has unexpected mitigation coverage.' }
 $coffRoots = @($roots.Values) + @((Join-Path $hard "b/$openSslName"))
@@ -142,3 +150,13 @@ $windowsCoverage = foreach ($path in @($systemImports) + @($systemLoaded) | Sort
     }
 }
 $windowsCoverage | Export-Csv -LiteralPath "$logs/windows-image-coverage.csv" -NoTypeInformation
+
+$manifest = Join-Path $logs 'embedded.manifest'
+Invoke-Checked (Get-Command mt.exe).Source @('-nologo',"-inputresource:$deploy/chatterino.exe;#1","-out:$manifest")
+[xml]$xml = Get-Content -LiteralPath $manifest -Raw
+$heaps = @($xml.SelectNodes("//*[local-name()='heapType']"))
+if ($heaps.Count -ne 1 -or
+    $heaps[0].NamespaceURI -cne 'http://schemas.microsoft.com/SMI/2020/WindowsSettings' -or
+    $heaps[0].InnerText -cne 'SegmentHeap') {
+    throw 'Expected exactly one Microsoft 2020 SegmentHeap setting in the embedded manifest.'
+}

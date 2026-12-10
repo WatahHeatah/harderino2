@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = "master-unified-hardened"
+$variant = 'master-hardened-msvc'
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -85,13 +85,14 @@ try {
         . "$PSScriptRoot/Prepare-LibCommuni.ps1"
         $conan = Join-Path $deps 'conan-2.28.1/Scripts/conan.exe'
         $compiler = (Get-Item (Get-Command cl.exe).Source).VersionInfo
-        Copy-Item -LiteralPath "$conanOutput/msvc-v143.profile" -Destination "$build/conan.profile" -Force
+        Copy-Item -LiteralPath "$conanOutput/msvc-14.52.profile" -Destination "$build/conan.profile" -Force
         Copy-Item -LiteralPath "$conanOutput/conan.lock" -Destination "$build/conan.lock" -Force
         Copy-Item -LiteralPath "$PSScriptRoot/HardenedOpenSSL.psd1" -Destination "$build/openssl-source-lock.psd1" -Force
         @(
             "Commit: $branch"
             "Git: $(& git --version)"
             "MSVC: $($compiler.FileVersion)"
+            "Linker: $((Get-Item (Get-Command link.exe).Source).VersionInfo.FileVersion)"
             "Toolset: $env:VCToolsVersion"
             "Windows SDK: $env:WindowsSDKVersion"
             "Visual Studio: $vs"
@@ -109,7 +110,7 @@ try {
 
         $cmakeArgs = @(
             '-S', $source, '-B', $build, '-G', 'Ninja',
-            '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_TESTS=ON',
+            '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release', '-DBUILD_TESTS=ON',
             '-DCMAKE_C_COMPILER=cl.exe', '-DCMAKE_CXX_COMPILER=cl.exe',
             "-DCMAKE_MAKE_PROGRAM=$ninja",
             "-DPython3_EXECUTABLE=$python", '-DSKIP_JSON_GENERATION=ON',

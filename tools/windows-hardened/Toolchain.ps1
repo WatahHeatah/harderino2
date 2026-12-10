@@ -22,20 +22,38 @@ function Enter-MsvcEnvironment {
         throw 'The hardened build requires Windows x64.'
     }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    $installations = & $vswhere -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    $install = $installations | Where-Object {
-        (Test-Path "$_/VC/Tools/MSVC/14.44.*") -and
-        (Test-Path "$_/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe") -and
-        (Test-Path "$_/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")
-    } | Select-Object -First 1
-    if (-not $install) { throw 'Install MSVC v143 14.44, Windows SDK, and Visual Studio CMake tools.' }
+    $installations = & $vswhere -products '*' -version '[18.11,19.0)' -format json | ConvertFrom-Json
+    $selected = $installations | Where-Object {
+        $path = $_.installationPath
+        $_.isComplete -and -not $_.isPrerelease -and
+        (Test-Path "$path/VC/Tools/MSVC/14.52.*/bin/Hostx64/x64/cl.exe") -and
+        (Test-Path "$path/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe") -and
+        (Test-Path "$path/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")
+    } | Sort-Object { [version]$_.installationVersion } -Descending | Select-Object -First 1
+    if (-not $selected) { throw 'Install stable Visual Studio 2026 with MSVC 14.52 x64/x86 and C++ CMake tools.' }
+    $install = $selected.installationPath
     $vcvars = Join-Path $install 'VC/Auxiliary/Build/vcvars64.bat'
-    $nativeEnvironment = & $env:ComSpec /d /c "call `"$vcvars`" -vcvars_ver=14.44 >nul && set"
-    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the MSVC 14.44 x64 toolset.' }
+    $sdk = '10.0.28000.0'
+    $nativeEnvironment = & $env:ComSpec /d /c "call `"$vcvars`" $sdk -vcvars_ver=14.52 >nul && set"
+    if ($LASTEXITCODE -ne 0) { throw "Could not initialize the MSVC 14.52 x64 toolset with Windows SDK $sdk." }
     foreach ($entry in $nativeEnvironment) {
         if ($entry -match '^([^=]+)=(.*)$') {
             [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
         }
+    }
+    $nativeBin = Join-Path $env:VCToolsInstallDir 'bin/Hostx64/x64'
+    foreach ($tool in 'cl.exe','link.exe') {
+        if ((Get-Command $tool -CommandType Application).Source -ne (Join-Path $nativeBin $tool)) {
+            throw "Unexpected executable on PATH: $tool."
+        }
+    }
+    $compiler = [version](Get-Item "$nativeBin/cl.exe").VersionInfo.FileVersion
+    $linker = [version](Get-Item "$nativeBin/link.exe").VersionInfo.FileVersion
+    if ($env:VCToolsVersion -notlike '14.52.*' -or $env:WindowsSDKVersion.TrimEnd('\') -ne $sdk -or
+        $compiler.Major -ne 19 -or $compiler.Minor -ne 52 -or
+        $linker.Major -ne 14 -or $linker.Minor -ne 52 -or
+        $compiler.Build -ne $linker.Build -or $compiler.Build -lt 37025) {
+        throw "Unexpected compiler ($compiler), linker ($linker), or Windows SDK."
     }
     $script:vs = $install
     $tools = Join-Path $install 'Common7/IDE/CommonExtensions/Microsoft/CMake'

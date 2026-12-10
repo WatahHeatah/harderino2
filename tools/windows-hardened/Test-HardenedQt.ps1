@@ -1,6 +1,7 @@
 $env:Path = "$qt/bin;$hard/$openSslName/bin;$env:Path"
 $env:QT_PLUGIN_PATH = Join-Path $qt 'plugins'
 $env:QT_QPA_PLATFORM = 'offscreen'
+$qtTestLogs = Join-Path $dependencyRoot "logs/msvc-14.52/qt-$qtVersion"
 $testTargets = [ordered]@{
     qtbase = @('tst_qbytearray','tst_qregularexpression','tst_qcryptographichash',
         'tst_qimagereader','tst_qimagewriter','tst_qmovie',
@@ -16,7 +17,7 @@ foreach ($module in $testTargets.Keys) {
         Invoke-DependencyCommand $cmake (@('--build',$out,'--parallel',"$Jobs",'--target') + $targets) "$module-test-build.log"
         Invoke-DependencyCommand $ctest @('--test-dir',$out,'-R',("^($($targets -join '|'))$"),
             '--output-on-failure','--no-tests=error','--parallel','1',
-            '--output-junit',"$dependencyRoot/logs/qt-$qtVersion/$module-test.junit.xml") "$module-test.log"
+            '--output-junit',"$qtTestLogs/$module-test.junit.xml") "$module-test.log"
     } catch {
         $failed += $module
         Write-Warning $_
@@ -31,4 +32,4 @@ Invoke-DependencyCommand $cmake @('--build',$out,'--parallel',"$Jobs",'--target'
     'qtbase-windows-test-build.log'
 Invoke-DependencyCommand $ctest @('--test-dir',$out,'-R','^tst_(qwindowswindowclassregistry|qfontmetrics)$',
     '--output-on-failure','--no-tests=error',
-    '--output-junit',"$dependencyRoot/logs/qt-$qtVersion/qtbase-windows-test.junit.xml") 'qtbase-windows-test.log'
+    '--output-junit',"$qtTestLogs/qtbase-windows-test.junit.xml") 'qtbase-windows-test.log'

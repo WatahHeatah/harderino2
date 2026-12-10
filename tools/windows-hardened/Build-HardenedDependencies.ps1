@@ -20,7 +20,7 @@ $previousEnvironment = Get-ProcessEnvironment
 function Invoke-DependencyCommand {
     param([string] $Tool, [string[]] $Arguments, [string] $Log)
     $logRoot = if ($Log -match '^qt(base|svg|imageformats)-') {
-        Join-Path $dependencyRoot "logs/qt-$qtVersion"
+        Join-Path $dependencyRoot "logs/msvc-14.52/qt-$qtVersion"
     } else { $hardLogs }
     New-Item -ItemType Directory -Force $logRoot | Out-Null
     $path = Join-Path $logRoot $Log
@@ -35,6 +35,12 @@ function Invoke-DependencyCommand {
 try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
+    @(
+        "Compiler: $((Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion)"
+        "Linker: $((Get-Item (Get-Command link.exe).Source).VersionInfo.FileVersion)"
+        "Toolset: $env:VCToolsVersion"
+        "Windows SDK: $env:WindowsSDKVersion"
+    ) | Set-Content -LiteralPath (Join-Path (Split-Path $hardLogs) 'native-tools.txt')
     if ($Stage -in 'Qt','All','OpenSSL') {
         $sourceStage = switch ($Stage) {
             'Qt' { 'Qt' }

@@ -37,6 +37,7 @@ $coverage = foreach ($image in $images) {
         Image = $relative
         Origin = $origin
         Version = $image.VersionInfo.FileVersion
+        LinkerVersion = [regex]::Match($report,'(?m)^\s*(\d+\.\d+) linker version').Groups[1].Value
         X64 = $report -match '8664 machine \(x64\)'
         ASLR = $report -match '(?m)^\s*Dynamic base\s*$'
         Relocations = $report -match '(?m)^\s*[1-9A-F][0-9A-F]*\s+\[\s*[1-9A-F][0-9A-F]*\]\s+RVA \[size\] of Base Relocation Directory'
@@ -63,7 +64,7 @@ $coverage | Export-Csv -LiteralPath "$logs/image-mitigation-coverage.csv" -NoTyp
 $unprotected = $coverage | Where-Object {
     $_.Origin -ne 'Microsoft redistributable' -and (
         -not ($_.X64 -and $_.ASLR -and $_.Relocations -and $_.HighEntropy -and $_.LargeAddress -and
-            $_.DEP -and $_.CET -and $_.PdbGuid) -or
+            $_.DEP -and $_.CET -and $_.PdbGuid -and $_.LinkerVersion -eq '14.52') -or
         ($_.Origin -eq 'OpenSSL' -and ($_.CfgHeader -or $_.Fids -or $_.EhTable -or $_.EhTargets)) -or
         ($_.Origin -in 'Chatterino','Qt from source' -and
             -not ($_.CfgHeader -and $_.CfgInstrumented -and $_.Fids -and $_.EhTable -and $_.EhTargets))
