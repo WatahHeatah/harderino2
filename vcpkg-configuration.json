@@ -11,7 +11,7 @@
       "kind": "git",
       "repository": "https://github.com/microsoft/vcpkg",
       "baseline": "c36b16e186507d561b18f6034d98639ec123cfda",
-      "packages": ["boost-*", "gtest", "hunspell", "vcpkg-boost", "zlib"]
+      "packages": ["benchmark", "boost-*", "gtest", "hunspell", "vcpkg-boost", "zlib"]
     }
   ]
 }

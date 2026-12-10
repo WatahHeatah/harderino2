@@ -24,7 +24,7 @@ class Chatterino(ConanFile):
 
     def requirements(self):
         if self.options.get_safe("with_benchmark", False):
-            self.requires("benchmark/1.9.0")
+            self.requires("benchmark/1.10.0")
 
         if self.options.get_safe("with_openssl3", False):
             self.requires("openssl/3.5.10")
