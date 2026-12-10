@@ -5,10 +5,18 @@
 #pragma once
 
 #include <magic_enum/magic_enum.hpp>
+#include <QJsonValue>
 #include <QString>
 #include <QStringView>
 
 #include <concepts>
+
+// Qt places Undefined immediately outside Magic Enum's default range.
+template <>
+struct magic_enum::customize::enum_range<QJsonValue::Type> {
+    static constexpr int min = QJsonValue::Null;
+    static constexpr int max = QJsonValue::Undefined;
+};
 
 /// MAGIC_ENUM_VERSION_AT_LEAST(0, 9, 8) equivalent to magic enum version >= 0.9.8
 #define MAGIC_ENUM_VERSION_AT_LEAST(major, minor, patch) \

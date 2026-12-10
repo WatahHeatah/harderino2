@@ -91,6 +91,8 @@ consteval bool checkConst(E value, QStringView expectedName)
            enumCast<E>(expectedName) == value;
 }
 
+static_assert(checkConst(QJsonValue::Undefined, u"Undefined"));
+
 template <typename E>
 consteval bool checkInsensitive(E value, QStringView possible)
 {
