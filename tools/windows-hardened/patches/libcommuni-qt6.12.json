@@ -1,0 +1,45 @@
+{
+  "source": "libcommuni-9dc0de7c91d362abc431f680dd94e81eadf41622",
+  "patches": [
+    {
+      "file": "libcommuni-qt-modern-metaobject.patch",
+      "sha256": "4f9118364dea0160fa4c79b0ba123a9e9d8dc05de43113db7d7448b685dff444",
+      "purpose": "Register the same Qt enums and flags using supported Q_ENUM and Q_FLAG macros instead of the deprecated Q_ENUMS and Q_FLAGS.",
+      "applicability": "Pinned LibCommuni 9dc0de7c91d362abc431f680dd94e81eadf41622 with Qt 6.12 and MSVC /sdl.",
+      "replacements": {
+        "include/IrcCore/irc.h": {
+          "before": "c14d61cf7d3c5f4c73f2a8d92c5dd6397c12ecac80503334d63ec947a2ea2b31",
+          "after": "d772eb6a014a11a75a6e3ddadb834a3a601cc278a0ec4000ee554cf67d518bc0"
+        },
+        "include/IrcCore/irccommand.h": {
+          "before": "6a0f10b18bda2db40b228e8ef8670ff1a06397c32d2cf0b28c439f06e61eaaff",
+          "after": "4f3b5b5d2037c877d5b44bb8be743ffba8a98f8b84fe256390be18d21384c594"
+        },
+        "include/IrcCore/ircconnection.h": {
+          "before": "ab49c151d101f1321631c4f4d97ee2a5061d1ae24bae4263ffd23e7ece322472",
+          "after": "6211fd35d10572d0d5dd06de3993a259b84768a1e8e8c009421d7f0ccee83f72"
+        },
+        "include/IrcCore/ircmessage.h": {
+          "before": "7fd1c7cf7eae5b8ada88e2d72a391b876edea53ea3765b00da03569380285f1e",
+          "after": "241e5484c84251afe3dac77dc231c7fbbdcf96c5765636bdb83e3dda413a8a1a"
+        },
+        "include/IrcCore/ircnetwork.h": {
+          "before": "6df87549e7d3c29ab6d0390e760266dc721ee12db3028cdb91241801b6c33533",
+          "after": "125fabef136e4d0e4a39790b0a22457263ffda17bd105dcdc5dc835aa169ee03"
+        },
+        "include/IrcUtil/irccommandparser.h": {
+          "before": "a19079cedf47d51de13ff6f6f29c2901b5cc5827d7b482beb6c5a12f4485c906",
+          "after": "48d2a0387c17b3d74671da4407af00e886da4a050eb8084a508afe6cdfce8a05"
+        },
+        "include/IrcUtil/irccompleter.h": {
+          "before": "a3d3b47617429be73da2ac25b6ab8c6628f12a11b48e8af67c6632c6085d1af9",
+          "after": "fbbdb9fcbb0491458c235342ab0156193ba116c9f0902a7523eaf89f3f8b681b"
+        },
+        "include/IrcUtil/irctextformat.h": {
+          "before": "dd0eaecd114620cce7b3708b5eb481d21426263a8f01f38529c81a8367fc0e25",
+          "after": "55f16eca91ae9491569821b12ae03bb9016ae3bf3e39af1a3dd1ce50047a525f"
+        }
+      }
+    }
+  ]
+}

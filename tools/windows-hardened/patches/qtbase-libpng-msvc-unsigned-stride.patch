@@ -1,0 +1,26 @@
+diff --git a/src/3rdparty/libpng/pngread.c b/src/3rdparty/libpng/pngread.c
+index 0033089..b921c9b 100644
+--- a/src/3rdparty/libpng/pngread.c
++++ b/src/3rdparty/libpng/pngread.c
+@@ -4113,7 +4113,7 @@
+             row_stride = (png_int_32)/*SAFE*/png_row_stride;
+ 
+          if (row_stride < 0)
+-            check = -(png_uint_32)row_stride;
++            check = 0U - (png_uint_32)row_stride;
+ 
+          else
+             check = (png_uint_32)row_stride;
+diff --git a/src/3rdparty/libpng/pngwrite.c b/src/3rdparty/libpng/pngwrite.c
+index 2c95eb6..42b29d5 100644
+--- a/src/3rdparty/libpng/pngwrite.c
++++ b/src/3rdparty/libpng/pngwrite.c
+@@ -2030,7 +2030,7 @@
+             display->row_stride = (png_int_32)/*SAFE*/png_row_stride;
+ 
+          if (display->row_stride < 0)
+-            check = -(png_uint_32)display->row_stride;
++            check = 0U - (png_uint_32)display->row_stride;
+ 
+          else
+             check = (png_uint_32)display->row_stride;

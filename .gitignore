@@ -125,3 +125,8 @@ aqtinstall.log
 
 # sccache (CI)
 .sccache
+
+# Opt-in Windows hardened build outputs
+/.hardened/
+*.pdb
+*.obj

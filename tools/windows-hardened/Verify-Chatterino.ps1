@@ -1,0 +1,283 @@
+# Called by Build-Chatterino.ps1 with the selected revision and toolchain.
+$app = Join-Path $build 'bin/chatterino.exe'
+
+if ($Stage -in 'Deploy','All') {
+    if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Missing built application: $app" }
+    New-Item -ItemType Directory -Force $deploy | Out-Null
+    Copy-Item -LiteralPath $app -Destination $deploy -Force
+    Get-ChildItem -LiteralPath "$build/bin" -Filter '*.dll' -File |
+        Copy-Item -Destination $deploy -Force
+    if (-not (Get-ChildItem -LiteralPath $deploy -Filter 'libssl-3*.dll')) {
+        throw 'The shared OpenSSL runtime is missing.'
+    }
+
+    $deployQt = Join-Path $qtBin 'windeployqt.exe'
+    Invoke-Checked $deployQt @(
+        '--release', '--no-compiler-runtime', '--no-translations', '--no-opengl-sw',
+        '--force-openssl', '--dir', $deploy, $app
+    ) 'deploy-qt.log'
+    if ($Hardened) {
+        foreach ($name in 'libssl-3-x64.dll','libcrypto-3-x64.dll') {
+            if ((Get-FileHash -LiteralPath "$deploy/$name").Hash -ne
+                (Get-FileHash -LiteralPath "$ssl/bin/$name").Hash) {
+                throw "Deployed $name differs from the pinned OpenSSL build."
+            }
+        }
+    }
+    & "$source/.CI/deploy-crt.ps1" $deploy | Tee-Object -FilePath (Join-Path $logs 'deploy-crt.log')
+    if (-not $?) { throw 'The upstream CRT deployment script failed.' }
+
+    # The Qt SDK location must never be required at runtime.
+    @('[Paths]', 'Prefix = .', 'Plugins = .') | Set-Content -LiteralPath "$deploy/qt.conf" -Encoding ascii
+}
+
+if ($Stage -in 'Deploy','All' -or ($Hardened -and $Stage -eq 'Audit')) {
+    $packaged = Get-ChildItem -LiteralPath $deploy -Recurse -File
+    $dllNames = $packaged | Where-Object Extension -eq '.dll' | Select-Object -ExpandProperty Name
+    $dumpbin = (Get-Command dumpbin.exe).Source
+    $importAuditPath = $env:Path
+    try {
+        if ($Hardened) {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            "PATH=$env:Path" | Set-Content -LiteralPath "$logs/import-audit-environment.txt"
+        }
+        $headers = Invoke-Checked $dumpbin @('/HEADERS', "$deploy/chatterino.exe")
+        if (-not ($headers -match '8664 machine \(x64\)')) { throw 'Deployment executable is not x64.' }
+        $dependencies = foreach ($file in $packaged | Where-Object Extension -in '.dll','.exe') {
+            $imports = Invoke-Checked $dumpbin @('/DEPENDENTS', $file.FullName)
+            foreach ($line in $imports) {
+                if ($line -match '^\s+([a-zA-Z0-9_.-]+\.dll)\s*$') {
+                    $dll = $Matches[1]
+                    $location = if ($dll -in $dllNames) { 'Package' }
+                    elseif (Test-Path -LiteralPath "$env:SystemRoot/System32/$dll") { 'Windows' }
+                    elseif ($dll -match '^(api|ext)-ms-win-') { 'Windows API set' }
+                    else { 'Missing' }
+                    [pscustomobject]@{ File = $file.Name; Import = $dll; Location = $location }
+                }
+            }
+        }
+    } finally {
+        $env:Path = $importAuditPath
+    }
+    $dependencies | Export-Csv -NoTypeInformation -LiteralPath "$logs/runtime-imports.csv"
+    $missing = $dependencies | Where-Object Location -eq 'Missing'
+    if ($missing) { throw "Unresolved runtime imports: $(($missing.Import | Sort-Object -Unique) -join ', ')" }
+    Get-FileHash -LiteralPath "$deploy/chatterino.exe" | Format-List | Out-String |
+        Set-Content -LiteralPath "$logs/executable-sha256.txt"
+}
+
+if ($Hardened -and $Stage -in 'Deploy','Audit','All') {
+    . "$PSScriptRoot/Audit-HardenedImages.ps1"
+}
+
+if ($Stage -in 'Test','All') {
+    $env:QT_QPA_PLATFORM = 'minimal'
+    $env:QT_PLUGIN_PATH = Join-Path $QtRoot 'plugins'
+    $env:QT_QPA_PLATFORM_PLUGIN_PATH = Join-Path $QtRoot 'plugins/platforms'
+    $addresses = 'CHATTERINO_TEST_PUBSUB_WSS_ADDR','CHATTERINO_TEST_HTTPBOX_ADDR','CHATTERINO_TEST_PUBSUB_WS_ADDR'
+    $ports = 9050,9051,9052
+    for ($i = 0; $i -lt $ports.Count; $i++) {
+        $name = $addresses[$i]
+        $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        [Environment]::SetEnvironmentVariable($name, "127.0.0.1:$($ports[$i])", 'Process')
+    }
+    $openPorts = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    if ($openPorts.Port | Where-Object { $_ -in $ports }) {
+        throw 'An upstream test fixture port (9050, 9051, or 9052) is already in use.'
+    }
+
+    $fixtureProcesses = @()
+    try {
+        $httpDir = Join-Path $deps 'httpbox'
+        $pubSubDir = Join-Path $deps 'pubsub-server'
+        $fixtureProcesses += Start-Process -FilePath "$httpDir/httpbox.exe" -WorkingDirectory $httpDir `
+            -ArgumentList '--host','127.0.0.1','--port','9051' -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput "$logs/httpbox.log" -RedirectStandardError "$logs/httpbox-error.log"
+        $fixtureProcesses += Start-Process -FilePath "$pubSubDir/server.exe" -WorkingDirectory $pubSubDir `
+            -ArgumentList '127.0.0.1:9050','127.0.0.1:9052' -WindowStyle Hidden -PassThru `
+            -RedirectStandardOutput "$logs/pubsub-server.log" -RedirectStandardError "$logs/pubsub-server-error.log"
+
+        $ready = $false
+        for ($attempt = 0; $attempt -lt 40; $attempt++) {
+            $openPorts = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+            $ready = -not ($ports | Where-Object { $_ -notin $openPorts.Port })
+            if ($ready) { break }
+            if ($fixtureProcesses | Where-Object HasExited) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not $ready) { throw "Test fixture startup failed. See $logs." }
+
+        Invoke-Checked $ctest @(
+            '--test-dir', $build, '--parallel', '1', '--output-on-failure', '--no-tests=error',
+            '--output-junit', "$logs/ctest.junit.xml"
+        ) 'ctest.log'
+    } finally {
+        foreach ($fixture in $fixtureProcesses) {
+            if (-not $fixture.HasExited) {
+                $fixture.Kill()
+                [void]$fixture.WaitForExit(5000)
+            }
+            $fixture.Dispose()
+        }
+    }
+}
+
+if ($Stage -in 'AstTest','All') {
+    $libclangVersion = '21.1.8'
+    $env:LIBCLANG_LIBRARY_FILE = Join-Path $deps "libclang-$libclangVersion/runtimes/win-x64/native/libclang.dll"
+    $astPython = Join-Path $deps "ast-master/Scripts/python.exe"
+    Push-Location "$source/lib/twitch-eventsub-ws/ast"
+    try {
+        Invoke-Checked $astPython @(
+            '-B', '-m', 'pytest', '-p', 'no:cacheprovider', "--junitxml=$logs/eventsub-pytest.junit.xml"
+        ) 'eventsub-pytest.log'
+    } finally {
+        Pop-Location
+    }
+}
+
+if ($Stage -in 'Smoke','All') {
+    if (-not (Test-Path -LiteralPath "$deploy/chatterino.exe")) { throw 'Run the Deploy stage first.' }
+
+    $runRoot = Join-Path $output "smoke/$variant/$([Guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force (Split-Path $runRoot) | Out-Null
+    New-Item -ItemType Directory -Path $runRoot | Out-Null
+    foreach ($image in Get-ChildItem -LiteralPath $deploy -File -Recurse) {
+        if ($image.Extension -notin '.exe','.dll' -and $image.Name -ne 'qt.conf') { continue }
+        $relative = [IO.Path]::GetRelativePath($deploy, $image.FullName)
+        if ($relative -match '^(Settings|Plugins|fixture)[\\/]') { continue }
+        $target = Join-Path $runRoot $relative
+        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+        Copy-Item -LiteralPath $image.FullName -Destination $target
+    }
+    'portable' | Set-Content -LiteralPath "$runRoot/modes" -Encoding ascii
+    New-Item -ItemType File -Path "$runRoot/portable" | Out-Null
+
+    $start = [Diagnostics.ProcessStartInfo]::new("$runRoot/chatterino.exe")
+    $start.WorkingDirectory = $runRoot
+    $start.UseShellExecute = $false
+    $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    foreach ($key in @($start.Environment.Keys)) {
+        if ($key -like 'QT_*' -or $key -in 'QTDIR','OPENSSL_CONF','OPENSSL_MODULES') {
+            [void]$start.Environment.Remove($key)
+        }
+    }
+
+    $process = $null
+    $socketFixture = $null
+    try {
+        if ($Hardened) {
+            . "$PSScriptRoot/HardenedRuntime.ps1"
+            $probe = New-PortableSocketProbe $runRoot
+            $pubSubDir = Join-Path $runRoot 'fixture'
+            Copy-Item -LiteralPath (Join-Path $deps 'pubsub-server') -Destination $pubSubDir -Recurse
+            '[req]' | Set-Content -LiteralPath "$pubSubDir/openssl.cnf" -Encoding ascii
+            Invoke-Checked "$ssl/bin/openssl.exe" @(
+                'req','-config',"$pubSubDir/openssl.cnf",'-new','-x509',
+                '-newkey','rsa:2048','-noenc','-days','2','-subj','/CN=localhost',
+                '-addext','subjectAltName=DNS:localhost',
+                '-keyout',"$pubSubDir/server.key",'-out',"$pubSubDir/server.crt"
+            ) 'smoke-certificate.log'
+            $active = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+            if ($active.Port | Where-Object { $_ -in 9050,9052 }) { throw 'A smoke fixture port is already in use.' }
+            $socketFixture = Start-Process -FilePath "$pubSubDir/server.exe" -WorkingDirectory $pubSubDir `
+                -ArgumentList '127.0.0.1:9050','127.0.0.1:9052' -WindowStyle Hidden -PassThru `
+                -RedirectStandardOutput "$logs/smoke-wss-server.log" -RedirectStandardError "$logs/smoke-wss-server-error.log"
+            for ($attempt = 0; $attempt -lt 40; $attempt++) {
+                if ($socketFixture.HasExited) { throw 'The portable TLS fixture exited during startup.' }
+                $active = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+                if (9050 -in $active.Port) { break }
+                Start-Sleep -Milliseconds 250
+            }
+            if (9050 -notin $active.Port) { throw 'The portable TLS fixture did not start.' }
+            $start.Environment['SSL_CERT_FILE'] = Join-Path $pubSubDir 'server.crt'
+            $start.Environment['QT_FORCE_STDERR_LOGGING'] = '1'
+            $start.Environment['QT_LOGGING_RULES'] = 'chatterino.websocket.debug=true'
+            $start.RedirectStandardError = $true
+        }
+        $process = [Diagnostics.Process]::Start($start)
+        if ($Hardened) { $debugRead = $process.StandardError.ReadToEndAsync() }
+        $window = [IntPtr]::Zero
+        for ($attempt = 0; $attempt -lt 60; $attempt++) {
+            if ($process.HasExited) { throw "Chatterino exited during startup (code $($process.ExitCode))." }
+            $process.Refresh()
+            $window = $process.MainWindowHandle
+            if ($window -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($window -eq [IntPtr]::Zero) { throw "Chatterino did not create a visible main window. Run directory: $runRoot" }
+        Start-Sleep -Seconds 5
+        $process.Refresh()
+        if ($process.HasExited -or -not (Test-Path -LiteralPath "$runRoot/Settings")) {
+            throw "Chatterino failed the portable startup check. Run directory: $runRoot"
+        }
+
+        $modules = @($process.Modules | Select-Object -ExpandProperty FileName)
+        $external = $modules | Where-Object { $_ -notlike "$runRoot\*" -and $_ -notlike "$env:SystemRoot\*" }
+        if ($external) { throw "Loaded DLLs outside the package or Windows: $($external -join ', ')" }
+        if (-not ($modules -match '[\\/]qwindows\.dll$')) { throw 'The Windows Qt platform plugin did not load.' }
+        if (-not ($modules -match '[\\/]libssl-3[^\\/]*\.dll$')) { throw 'The packaged OpenSSL library did not load.' }
+
+        if ($Hardened) {
+            $loadedOpenSsl = @($process.Modules | Where-Object ModuleName -in 'libssl-3-x64.dll','libcrypto-3-x64.dll')
+            if ($loadedOpenSsl.Count -ne 2) { throw 'Expected both packaged OpenSSL modules in Chatterino.' }
+            foreach ($module in $loadedOpenSsl) {
+                if ((Get-FileHash -LiteralPath $module.FileName).Hash -ne
+                    (Get-FileHash -LiteralPath "$ssl/bin/$($module.ModuleName)").Hash) {
+                    throw "Chatterino loaded an unexpected $($module.ModuleName)."
+                }
+            }
+            $loadedOpenSsl | Select-Object ModuleName,FileName,FileVersionInfo |
+                ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$logs/runtime-openssl.json"
+            $mitigations = Get-ChatterinoMitigation $process
+            $mitigations | ConvertTo-Json | Set-Content -LiteralPath "$logs/process-mitigations.json"
+            if (-not $mitigations.CfgEnabled) { throw 'Windows reports that process CFG is disabled.' }
+            if ($mitigations.UserCetAvailable -and -not $mitigations.ShadowStackEnabled) {
+                throw 'Windows supports user CET but did not activate the shadow stack.'
+            }
+            for ($attempt = 0; $attempt -lt 40 -and -not (Test-Path -LiteralPath $probe); $attempt++) {
+                if ($process.HasExited) { throw 'Chatterino exited during the portable TLS check.' }
+                Start-Sleep -Milliseconds 250
+            }
+            if (-not (Test-Path -LiteralPath $probe) -or
+                    (Get-Content -LiteralPath $probe -Raw) -ne 'chatterino-local-tls-echo') {
+                throw "Chatterino did not echo the TLS WebSocket payload. Run directory: $runRoot"
+            }
+            'PASS: loopback TLS WebSocket echo from the deployed application.' |
+                Set-Content -LiteralPath "$logs/smoke-wss.log"
+        }
+
+        @(
+            'PASS: main window stayed open for five seconds.'
+            "Window: $($process.MainWindowTitle)"
+            "Portable settings: $runRoot/Settings"
+            "Process PATH: $($start.Environment['PATH'])"
+            'Loaded modules:'
+            $modules | Sort-Object -Unique
+        ) | Tee-Object -FilePath "$logs/smoke.log"
+    } finally {
+        if ($process) {
+            if (-not $process.HasExited) {
+                if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(5000)) {
+                    $process.Kill()
+                    [void]$process.WaitForExit(5000)
+                }
+            }
+            if ($Hardened -and $debugRead -and $debugRead.Wait(5000)) {
+                $debugRead.Result | Set-Content -LiteralPath "$logs/smoke-application.log"
+            }
+            $process.Dispose()
+        }
+        if ($socketFixture) {
+            if (-not $socketFixture.HasExited) {
+                $socketFixture.Kill()
+                [void]$socketFixture.WaitForExit(5000)
+            }
+            $socketFixture.Dispose()
+        }
+    }
+}
+
+if ($Hardened -and $Stage -in 'Audit','All') {
+    . "$PSScriptRoot/Audit-HardenedBuild.ps1"
+}

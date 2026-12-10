@@ -1,0 +1,4 @@
+# Keep pinned patch bytes and the space on empty context lines.
+patches/*.patch text eol=lf whitespace=-blank-at-eol
+# LibCommuni's pinned blobs use CRLF. Preserve the exact hunk bytes.
+patches/libcommuni-qt-modern-metaobject.patch -text !eol whitespace=cr-at-eol,-blank-at-eol

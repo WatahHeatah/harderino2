@@ -1,0 +1,12 @@
+diff --git a/src/3rdparty/zlib/src/gzguts.h b/src/3rdparty/zlib/src/gzguts.h
+--- a/src/3rdparty/zlib/src/gzguts.h
++++ b/src/3rdparty/zlib/src/gzguts.h
+@@ -49,7 +49,7 @@
+ #  define WIDECHAR
+ #endif
+ 
+-#ifdef WINAPI_FAMILY
++#if defined(WINAPI_FAMILY) || defined(_MSC_VER)
+ #  define open _open
+ #  define read _read
+ #  define write _write
