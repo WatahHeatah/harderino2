@@ -44,6 +44,30 @@ foreach ($entry in $roots.GetEnumerator()) {
             }
         }
     }
+    if ($ltoEnabled) {
+        $executed = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($line in Get-Content -LiteralPath "$path/.ninja_log") {
+            $fields = $line.Split([char]9)
+            if ($fields.Count -eq 5) { [void]$executed.Add($fields[3].Replace('\','/')) }
+        }
+        $builtLinks = @(Select-String -LiteralPath $commandLog -Pattern '(?i)\b(?:link|lib)\.exe"?\s.+?/out:(?:"([^"]+)"|(\S+))' |
+            Where-Object {
+                $capture = $_.Matches[0].Groups
+                $linked = $capture[1].Value + $capture[2].Value
+                $fullPath = [IO.Path]::GetFullPath($linked, [IO.Path]::GetFullPath($path))
+                $relative = [IO.Path]::GetRelativePath($path, $fullPath).Replace('\','/')
+                $executed.Contains($relative) -and (Test-Path -LiteralPath $fullPath -PathType Leaf)
+            })
+        if (-not $builtLinks) { throw "No built linker or librarian commands in $commandLog." }
+        foreach ($builtLink in $builtLinks) {
+            if ($builtLink.Line -notmatch '(?i)(?:^|\s)/LTCG(?:\s|$)' -or
+                $builtLink.Line -match '(?i)(?:^|\s)/(?:LTCG:\S+|GENPROFILE\S*|FASTGENPROFILE\S*|USEPROFILE\S*)') {
+                throw "Expected full /LTCG in $commandLog at line $($builtLink.LineNumber)."
+            }
+        }
+        "$($builtLinks.Count) built linker and librarian commands use full /LTCG." |
+            Set-Content -LiteralPath "$logs/lto-$($entry.Key)-links.txt"
+    }
     Copy-Item -LiteralPath "$path/.ninja_log" -Destination "$logs/ninja-$($entry.Key)-executed.tsv" -Force
 }
 
@@ -86,6 +110,13 @@ if (-not ($sslCommands -match 'Program Maintenance Utility Version 14\.52\.37032
     -not $compile -or -not $sslLinks -or -not $asm -or
     ($sslCommands -match '(?i)(?:^|\s)[/-](?:guard:(?:cf|ehcont)|qspectre(?:-load(?:-cf)?)?)(?:\s|$)')) {
     throw 'OpenSSL command audit failed. Inspect openssl-build.log.'
+}
+if ($ltoEnabled) {
+    $sslArchives = @($sslCommands -match '^\s*"lib"\s')
+    if (-not $sslArchives -or (($sslLinks + $sslArchives) -notmatch '(?i)(?:^|\s)/LTCG(?:\s|$)') -or
+        ($compile -notmatch '(?i)(?:^|\s)/GL(?:\s|$)')) {
+        throw 'OpenSSL compile, archive or final-link command omitted the requested LTO flags.'
+    }
 }
 foreach ($command in $compile) {
     foreach ($flag in '/MD','/O2','/Ob2','/GS','/sdl','/Zi') {
@@ -138,7 +169,9 @@ if ($sslAuxiliaryCoverage | Where-Object {
 }) { throw 'An OpenSSL CLI or provider image has unexpected mitigation coverage.' }
 $coffRoots = @($roots.Values)
 $coffRoots += Join-Path $hard "b/$openSslName"
-Invoke-Checked $python (@("$PSScriptRoot/audit_hardened_objects.py",'--logs',$logs) + $coffRoots) 'coff-audit.log'
+$coffArgs = @("$PSScriptRoot/audit_hardened_objects.py",'--logs',$logs)
+if ($ltoEnabled) { $coffArgs += '--lto' }
+Invoke-Checked $python ($coffArgs + $coffRoots) 'coff-audit.log'
 
 $systemImports = Import-Csv -LiteralPath "$logs/runtime-imports.csv" |
     Where-Object Location -eq 'Windows' |

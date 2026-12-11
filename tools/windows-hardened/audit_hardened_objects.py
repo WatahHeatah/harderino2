@@ -6,20 +6,24 @@ import json
 import mmap
 import re
 import struct
+import uuid
 from collections import Counter
 from pathlib import Path
 
 
+LTCG = uuid.UUID("0cb3fe38-d9a5-4dab-ac9b-d6b6222653c2").bytes_le
 BIGOBJ = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
 OPTIONS = re.compile(r"(?i)(?<!\S)[/-](gs-?|sdl-?|guard:cf-?|guard:ehcont-?|qspectre[^\s]*)\b-?")
 REQUIRED = {"gs", "sdl", "guard:cf", "guard:ehcont"}
-EVIDENCE = ("objects", "gfids", "ehcont", "cfg_calls", "stack_cookie_refs")
+EVIDENCE = ("objects", "ltcg_objects", "gfids", "ehcont", "cfg_calls", "stack_cookie_refs")
 
 
 def coff(data):
     """Return per-object evidence. Archive headers and import stubs are skipped."""
     if len(data) < 20:
         return {}
+    if data[:4] == b"\x00\x00\xff\xff" and data[12:28] == LTCG:
+        return {"ltcg_objects": 1}
     if data[:4] == b"\x00\x00\xff\xff" and len(data) >= 56 and data[12:28] == BIGOBJ:
         section_count, sym_offset, sym_count = struct.unpack_from("<III", data, 44)
         header_size, sym_size = 56, 20
@@ -113,8 +117,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--logs", type=Path, required=True)
     parser.add_argument("roots", type=Path, nargs="+")
+    parser.add_argument("--lto", action="store_true")
     args = parser.parse_args()
     rows, commands, summaries = [], [], []
+    lto_failures = []
     for root in args.roots:
         group = Counter()
         for path in sorted(root.rglob("*")):
@@ -129,22 +135,44 @@ def main():
         summaries.append({"root": str(root), **{key: group[key] for key in EVIDENCE}})
         database = root / "compile_commands.json"
         if database.exists():
+            built_compiles = 0
             for item in json.loads(database.read_text(encoding="utf-8")):
-                if not item.get("output") or not (root / item["output"]).is_file():
+                if not item.get("output"):
+                    continue
+                obj = root / item["output"]
+                if not obj.is_file():
                     continue
                 flags = {flag.group(0).lower()[1:] for flag in OPTIONS.finditer(item["command"])}
                 if Path(item["file"]).suffix.lower() not in {".c", ".cc", ".cpp", ".cxx"}:
                     continue
                 prohibited = {flag for flag in flags if flag.endswith("-") or flag.startswith("qspectre")}
+                built_compiles += 1
+                gl_flags = re.findall(r"(?i)(?<!\S)[/-]gl-?(?=\s|$)", item["command"])
+                ir_object = bool(inspect(obj)["ltcg_objects"])
+                full_lto = bool(gl_flags) and all(flag.lower().endswith("gl") for flag in gl_flags)
+                if args.lto and not (full_lto and ir_object):
+                    lto_failures.append(str(obj))
+                if not args.lto and (gl_flags or ir_object):
+                    lto_failures.append(str(obj))
                 commands.append({
                     "root": str(root), "file": item["file"],
+                    "object": str(obj), "gl": full_lto, "ltcg_object": ir_object,
                     "required_missing": " ".join(sorted(REQUIRED - flags)),
                     "prohibited": " ".join(sorted(prohibited)),
                 })
+            if args.lto and not built_compiles:
+                lto_failures.append(f"{root}: no built C/C++ compile commands")
+        elif args.lto and not (group["ltcg_objects"] and group["objects"]):
+            # OpenSSL supplies its NMake command evidence separately. Its build
+            # must contain both anonymous /GL objects and native NASM objects.
+            lto_failures.append(f"{root}: missing compiler database or mixed OpenSSL objects")
     output_csv(args.logs / "coff-evidence.csv", ("path", "kind", *EVIDENCE), rows)
     output_csv(args.logs / "coff-summary.csv", ("root", *EVIDENCE), summaries)
     output_csv(args.logs / "compiled-command-audit.csv",
-               ("root", "file", "required_missing", "prohibited"), commands)
+               ("root", "file", "object", "gl", "ltcg_object", "required_missing", "prohibited"),
+               commands)
+    if lto_failures:
+        raise SystemExit("LTO evidence mismatch:\n" + "\n".join(lto_failures[:30]))
     print(f"Inspected {len(rows)} native objects and archives, and {len(commands)} built compiler commands.")
     if any(row["prohibited"] or row["required_missing"] for row in commands):
         raise SystemExit("Unexpected compiler options. See compiled-command-audit.csv.")
