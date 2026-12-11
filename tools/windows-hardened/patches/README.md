@@ -43,6 +43,21 @@ read/write stride fix for MSVC C4146 under SDL. It records the archive
 source name, the patch SHA-256, and both file preimages and postimages.
 Remove this patch when a later Qt archive includes the change.
 
+## Qt 6.12.1 MSVC Release IPO exceptions
+
+The [QtBase manifest](qtbase-6.12.1.json) also selects two small LTO patches.
+The PNG handler patch compiles only `image/qpnghandler.cpp` with `/GL-` and
+without the incompatible LTO precompiled header. On MSVC 19.52.37032, the
+upstream `readFromResources(corrupt.png)` test repeatedly exited with
+`0xC0000409` under `/GL`; changing only this object made the complete Qt image
+reader suite pass. QtGui and its other C/C++ objects retain full LTCG.
+
+The qfont test patch compiles only `tst_qfont.cpp` with `/GL-`. Under `/GL`,
+the test links against a QtGui-private destructor that the shared library
+does not export. The same test passes with only this test object opted out;
+production Qt font code remains under LTO. Both patches are inactive when
+Release IPO is disabled and preserve the other compiler security flags.
+
 ## LibCommuni with Qt 6.12
 
 The [LibCommuni manifest](libcommuni-qt6.12.json) adapts the pinned

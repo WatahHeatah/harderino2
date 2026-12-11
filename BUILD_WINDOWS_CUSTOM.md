@@ -129,6 +129,12 @@ librarian and linker flags and retains its optimized NASM assembly. Each DLL
 is optimized within its own link. Microsoft binaries, assembly, resources,
 and the prebuilt mimalloc redirector remain outside C/C++ LTO.
 
+QtBase uses two version-pinned, automated `/GL-` exceptions under MSVC Release
+IPO: the QtGui PNG handler for malformed-image recovery and one qfont
+regression test source for a private-symbol link. The latter affects only the
+test executable. Other Qt C/C++ objects retain `/GL`, QtGui still links with
+`/LTCG`, and the existing security flags remain in place.
+
 Pass `-NoLto` to **each** dependency, application and optional mimalloc
 stage to select the non-LTO build. The previous servicing build names and
 cache are used for that mode. Pass the same switch to allocator verification
