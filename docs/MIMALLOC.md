@@ -24,13 +24,13 @@ git submodule update --init --recursive
 .\tools\windows-hardened\Build-Chatterino.ps1 -Stage All -HarfBuzzVariant -Mimalloc -Jobs 6
 ```
 
-The serviced variant is pending build and runtime verification. The [redistributable limitation](TOOLCHAIN_MODERNIZATION.md#official-runtime-support) applies. Use the explicit `-RuntimeVerificationCandidate` option for local verification only while the limitation remains. The probe and comparison scripts accept the same candidate option.
+The [LTO implementation record](../LTO_IMPLEMENTATION.md) documents verification of the serviced variant. The [redistributable limitation](TOOLCHAIN_MODERNIZATION.md#official-runtime-support) applies. Use the explicit `-RuntimeVerificationCandidate` option for local verification only while the limitation remains. The probe and comparison scripts accept the same candidate option. Use `-NoLto` consistently on dependency, application, and verification commands to select the non-LTO cache and outputs.
 
 Use matching `-OutputRoot` and `-DependencyRoot` values on both commands if the source worktree is separate from the dependency workspace. The second command builds, deploys, runs Chatterino CTest and EventSub tests, performs portable startup and runtime checks, and audits the binary and compiler commands. Individual stages are `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, and `Audit`.
 
 `Probe-Mimalloc.ps1` builds and runs the controlled ownership fixture against the packaged libraries. `Probe-MimallocFailure.ps1` confirms that disabling redirection prevents startup. `Compare-Mimalloc.ps1` records paired startup and idle memory measurements against the existing Segment Heap deployment. These probes use isolated directories and do not access existing portable settings.
 
-The default output is `.hardened/dist/master-hardened-msvc-servicing-mimalloc`; matching PDBs are in `.hardened/symbols/master-hardened-msvc-servicing-mimalloc`. To build **without** mimalloc, omit `-Mimalloc` on `Build-Chatterino.ps1`. The CMake option `CHATTERINO_HARDENED_MIMALLOC` defaults to `OFF`; direct CMake users must supply the matching verified `MIMALLOC_ROOT` and redirector hash when enabling it.
+The default output is `.hardened/dist/master-hardened-lto-mimalloc`; matching PDBs are in `.hardened/symbols/master-hardened-lto-mimalloc`. To build **without** mimalloc, omit `-Mimalloc` on `Build-Chatterino.ps1`. The CMake option `CHATTERINO_HARDENED_MIMALLOC` defaults to `OFF`; direct CMake users must supply the matching verified `MIMALLOC_ROOT` and redirector hash when enabling it.
 
 `MI_SECURE=FULL` inserts additional guards and checks; it can increase memory use and CPU time. It does not make all process allocations use mimalloc. The original pre-servicing variant verification logs record the tested machine's coverage and timing evidence. The applicable mimalloc CTests passed 10/10, the redirected Chatterino test executable passed 793/793 CTests (including TLS cases), and EventSub Python tests passed 6/6. The portable app started, completed a local TLS WebSocket echo, and shut down with exit code 0 under a Windows-only `PATH`.
 

@@ -11,6 +11,11 @@ The [standard Windows build](../../BUILDING_ON_WINDOWS.md) uses Qt 6.12.1.
 The [vcpkg build](../../BUILDING_ON_WINDOWS_WITH_VCPKG.md) uses Qt 6.12.0.
 Both use OpenSSL 3.5.10 in their updated configurations.
 
+See the [custom Windows guide](../../BUILD_WINDOWS_CUSTOM.md) for the
+complete workflow. The hardened Release scripts now default to LTO. Use
+`-NoLto` consistently for dependency and application stages to select the
+servicing-era non-LTO cache and package names.
+
 ## Prerequisites and build
 
 Use 64-bit Windows, PowerShell 7.3 or newer, Git for Windows with its bundled
@@ -58,7 +63,7 @@ separate pristine and working trees, and uses Qt's `system-harfbuzz` feature.
 On Windows, the release archive's `CLAUDE.md` symlink is materialized as a
 verified copy of `AGENTS.md`. This does not change compiled source. The
 ordinary hardened and upstream build paths do not acquire external HarfBuzz.
-The variant deploys under `.hardened/dist/master-hardened-msvc-servicing/`
+The variant deploys under `.hardened/dist/master-hardened-lto/`
 with private symbols under the corresponding `.hardened/symbols/` directory.
 
 Deployment requires an official Microsoft x64 redistributable at least as
@@ -76,8 +81,8 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/master-hardened-msvc-servicing-bundled-harfbuzz/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/master-hardened-msvc-servicing-bundled-harfbuzz/`, and the build and
+`.hardened/dist/master-hardened-lto-bundled-harfbuzz/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-hardened-lto-bundled-harfbuzz/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
@@ -85,7 +90,7 @@ workspace built with matching pins and configuration. Keep the cache in
 its original location because generated CMake files can contain resolved
 paths. A normal incremental rebuild runs the application command with the
 same dependency root. Native build directories, installed libraries and Conan packages
-for this toolchain are staged under `deps/hardened-msvc-14.52.37032` in that root.
+for this toolchain are staged under `deps/hardened-msvc-14.52.37032-lto` in that root.
 Verified source copies use `deps/msvc37032-src` to keep Windows build paths short.
 See the [toolchain modernization record](../../docs/TOOLCHAIN_MODERNIZATION.md).
 

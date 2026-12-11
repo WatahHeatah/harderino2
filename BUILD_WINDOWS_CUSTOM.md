@@ -5,7 +5,8 @@
 This guide builds Harderino for native Windows x64 with MSVC, Ninja, Release
 optimizations, and the dynamic Release CRT (`/MD`). The hardened scripts build
 pinned native dependencies from source where applicable, apply compiler and
-linker mitigations, and produce a portable package with separate private PDBs.
+linker mitigations, and produce a portable package with separate private PDBs. Full MSVC link-time
+optimization (LTO) is enabled by default for this custom Release build.
 
 Run the scripts below to select the hardened build. The
 [standard Windows guide](BUILDING_ON_WINDOWS.md) and the
@@ -106,18 +107,50 @@ directory must be empty or carry the matching toolchain marker. Use a fresh
 build directory when changing allocator or dependency variants. Keep the same
 options on the package, test, and audit invocations.
 
-| Path under the selected root             | Contents                                                                                                                                                                |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Output root `build/<variant>/`           | Application CMake and Ninja files, objects, and `bin/chatterino.exe`.                                                                                                   |
-| Output root `dist/<variant>/`            | Packaged `chatterino.exe`, DLLs and plugins.                                                                                                                            |
-| Output root `symbols/<variant>/`         | Matching private PDBs.                                                                                                                                                  |
-| Output root `logs/`                      | Build, test, deployment, dependency and mitigation evidence.                                                                                                            |
-| Dependency root `downloads/` and `deps/` | Downloads, tool environments, prepared sources in `deps/msvc37032-src/`, and toolchain-specific dependency builds and installs under `deps/hardened-msvc-14.52.37032/`. |
+| Path under the selected root             | Contents                                                                                                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Output root `build/<variant>/`           | Application CMake and Ninja files, objects, and `bin/chatterino.exe`.                                                                                                       |
+| Output root `dist/<variant>/`            | Packaged `chatterino.exe`, DLLs and plugins.                                                                                                                                |
+| Output root `symbols/<variant>/`         | Matching private PDBs.                                                                                                                                                      |
+| Output root `logs/`                      | Build, test, deployment, dependency and mitigation evidence.                                                                                                                |
+| Dependency root `downloads/` and `deps/` | Downloads, tool environments, prepared sources in `deps/msvc37032-src/`, and toolchain-specific dependency builds and installs under `deps/hardened-msvc-14.52.37032-lto/`. |
 
-The external HarfBuzz variant is `master-hardened-msvc-servicing`. Omitting
-`-HarfBuzzVariant` selects `master-hardened-msvc-servicing-bundled-harfbuzz`.
+The external HarfBuzz variant is `master-hardened-lto`. Omitting
+`-HarfBuzzVariant` selects `master-hardened-lto-bundled-harfbuzz`.
 The scripts append `-mimalloc` when enabled, followed by `-candidate` when
 runtime candidate mode is enabled.
+
+### Link-time optimization
+
+The hardened CMake invocations select Release IPO. MSVC compiles eligible C
+and C++ with `/GL`, creates static archives with `lib /LTCG`, and uses full
+`/LTCG` for final links. OpenSSL's Configure receives separate compiler,
+librarian and linker flags and retains its optimized NASM assembly. Each DLL
+is optimized within its own link. Microsoft binaries, assembly, resources,
+and the prebuilt mimalloc redirector remain outside C/C++ LTO.
+
+Pass `-NoLto` to **each** dependency, application and optional mimalloc
+stage to select the non-LTO build. The previous servicing build names and
+cache are used for that mode. Pass the same switch to allocator verification
+and comparison scripts when checking a non-LTO package. The modes share
+verified source inputs and use separate native build directories and Conan
+caches. Rebuild dependencies when switching modes or updating the MSVC
+compiler or linker. MSVC `/GL` archives are toolset-specific.
+
+```powershell
+& "$hardened\Build-HardenedDependencies.ps1" -Stage Conan -NoLto
+& "$hardened\Build-HardenedDependencies.ps1" -Stage OpenSSL -NoLto
+& "$hardened\Build-HardenedDependencies.ps1" -Stage Qt -HarfBuzzVariant -NoLto
+& "$hardened\Build-Chatterino.ps1" -Stage Configure -HarfBuzzVariant -NoLto
+& "$hardened\Build-Chatterino.ps1" -Stage Build -HarfBuzzVariant -NoLto
+```
+
+Full LTCG can increase link time and memory use. Lower `-Jobs` if multiple
+links put pressure on available RAM. The audit records compiler options,
+recognizes actual MSVC LTO objects and archive members, and checks final
+linker and librarian commands along with the existing PE and runtime checks.
+See the [LTO implementation and verification record](LTO_IMPLEMENTATION.md)
+for component coverage, evidence and limitations.
 
 ## Dependency management
 
@@ -266,7 +299,7 @@ Launch the default-output external HarfBuzz package from the repository root
 after deployment.
 
 ```powershell
-& '.\.hardened\dist\master-hardened-msvc-servicing\chatterino.exe'
+& '.\.hardened\dist\master-hardened-lto\chatterino.exe'
 ```
 
 The build retains private symbols with full linker debugging information and
@@ -315,10 +348,8 @@ cleanup commands that could remove settings or shared caches.
 
 ## Known limitations
 
-- The integrated master source includes both the serviced toolchain
-  configuration and the opt-in mimalloc integration. It still needs a combined
-  build and verification pass. Earlier dependency and allocator evidence
-  applies to the corresponding earlier configurations.
+- For the integrated LTO and allocator verification status, see the
+  [LTO implementation record](LTO_IMPLEMENTATION.md).
 - The 37032 compiler and 37029 redistributable pairing remains unresolved.
   Candidate results alone cannot establish supported deployment.
 - The official mimalloc redirector carries the component-specific metadata
