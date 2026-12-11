@@ -49,13 +49,15 @@ int main(int argc, char **argv)
 #ifdef CHATTERINO_HARDENED_MIMALLOC
     if (mi_version() != 30702 || !mi_is_redirected())
     {
-        constexpr auto message =
-            "Secure mimalloc CRT redirection failed. Harderino will not start.\n";
+        constexpr auto message = "Secure mimalloc CRT redirection failed. "
+                                 "Harderino will not start.\n";
         std::fputs(message, stderr);
         OutputDebugStringA(message);
         MessageBoxW(nullptr,
-                    L"Secure mimalloc CRT redirection failed. Harderino will not start.",
-                    L"Harderino allocator initialization", MB_OK | MB_ICONERROR);
+                    L"Secure mimalloc CRT redirection failed. Harderino will "
+                    L"not start.",
+                    L"Harderino allocator initialization",
+                    MB_OK | MB_ICONERROR);
         return 1;
     }
 #endif

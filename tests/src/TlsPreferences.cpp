@@ -128,7 +128,8 @@ protected:
                       std::optional<AesHardwareSupport> aes =
                           chatterino::tls::aesHardwareSupport());
     void connectNative(Session &server, Bio &transport, bool trust,
-                       std::optional<AesHardwareSupport> aes, Handshake &result);
+                       std::optional<AesHardwareSupport> aes,
+                       Handshake &result);
     void connectQt(Session &server, Bio &transport, bool trust,
                    std::optional<AesHardwareSupport> aes, Handshake &result);
     void verifyCipherOffer(AesHardwareSupport aes,
@@ -189,8 +190,8 @@ void TlsPreferences::SetUp()
     ASSERT_EQ(ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1), 1);
     ASSERT_NE(X509_gmtime_adj(X509_getm_notBefore(cert.get()), -60), nullptr);
     ASSERT_NE(X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600), nullptr);
-    std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> name(
-        X509_NAME_new(), X509_NAME_free);
+    std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)> name(X509_NAME_new(),
+                                                               X509_NAME_free);
     ASSERT_NE(name, nullptr);
     ASSERT_EQ(
         X509_NAME_add_entry_by_txt(
@@ -432,20 +433,20 @@ void TlsPreferences::verifyCipherOffer(
 
 TEST_P(TlsPreferences, CipherOfferPrefersAesWithAcceleration)
 {
-    this->verifyCipherOffer(AesHardwareSupport::Available, {0x1302, 0x1301, 0x1303},
-                            {0, 1, 2, 3});
+    this->verifyCipherOffer(AesHardwareSupport::Available,
+                            {0x1302, 0x1301, 0x1303}, {0, 1, 2, 3});
 }
 
 TEST_P(TlsPreferences, CipherOfferPrefersChaChaWithoutAcceleration)
 {
-    this->verifyCipherOffer(AesHardwareSupport::Unavailable, {0x1303, 0x1302, 0x1301},
-                            {1, 2, 0, 3});
+    this->verifyCipherOffer(AesHardwareSupport::Unavailable,
+                            {0x1303, 0x1302, 0x1301}, {1, 2, 0, 3});
 }
 
 TEST_P(TlsPreferences, CipherOfferDefaultsToAesWhenCapabilityIsUnknown)
 {
-    this->verifyCipherOffer(AesHardwareSupport::Unknown, {0x1302, 0x1301, 0x1303},
-                            {0, 1, 2, 3});
+    this->verifyCipherOffer(AesHardwareSupport::Unknown,
+                            {0x1302, 0x1301, 0x1303}, {0, 1, 2, 3});
 }
 
 TEST_P(TlsPreferences, ClassicalTls13AndGroupOrder)

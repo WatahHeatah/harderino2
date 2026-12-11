@@ -32,7 +32,9 @@ int main(int argc, char **argv)
 #ifdef CHATTERINO_HARDENED_MIMALLOC
     if (mi_version() != 30702 || !mi_is_redirected())
     {
-        std::fputs("Secure mimalloc CRT redirection failed in the test runner.\n", stderr);
+        std::fputs(
+            "Secure mimalloc CRT redirection failed in the test runner.\n",
+            stderr);
         return 2;
     }
 #endif

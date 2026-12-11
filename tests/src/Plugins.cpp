@@ -1496,7 +1496,8 @@ TEST(PluginLifecycle, LoadsReloadsAndDisables)
     auto *controller = app.getPlugins();
     QDir pluginDir(QDir(app.getPaths().pluginsDirectory).filePath("test"));
     ASSERT_TRUE(pluginDir.mkpath("."));
-    const auto writeFile = [&](const QString &name, const QByteArray &contents) {
+    const auto writeFile = [&](const QString &name,
+                               const QByteArray &contents) {
         QFile file(pluginDir.filePath(name));
         return file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
                file.write(contents) == contents.size();
@@ -1567,10 +1568,12 @@ TEST_F(PluginTest, ReleasesMessageUserdataOnCollectionAndUnload)
     };
     const auto collected = transferMessage("collected_message");
     ASSERT_FALSE(collected.expired());
-    ASSERT_TRUE(this->lua->do_string(R"lua(
+    ASSERT_TRUE(this->lua
+                    ->do_string(R"lua(
         collected_message = nil
         collectgarbage("collect")
-    )lua").valid());
+    )lua")
+                    .valid());
     EXPECT_TRUE(collected.expired());
 
     const auto unloaded = transferMessage("unloaded_message");

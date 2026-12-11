@@ -27,8 +27,9 @@
 #elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_LINUX) && \
     __has_include(<asm/hwcap.h>)
 #    include <asm/hwcap.h>
-#    include <cerrno>
 #    include <sys/auxv.h>
+
+#    include <cerrno>
 #elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_FREEBSD)
 #    include <machine/elf.h>
 #    include <sys/auxv.h>
@@ -90,8 +91,8 @@ AesHardwareSupport detectAesHardwareSupport()
     errno = savedErrno;
 #        else
     unsigned long capabilities = 0;
-    const bool known =
-        elf_aux_info(CAPABILITY_ENTRY, &capabilities, sizeof(capabilities)) == 0;
+    const bool known = elf_aux_info(CAPABILITY_ENTRY, &capabilities,
+                                    sizeof(capabilities)) == 0;
 #        endif
     if (known)
     {
@@ -102,8 +103,8 @@ AesHardwareSupport detectAesHardwareSupport()
 #elif defined(Q_PROCESSOR_ARM) && defined(Q_OS_MACOS)
     int available = 0;
     auto size = sizeof(available);
-    if (sysctlbyname("hw.optional.arm.FEAT_AES", &available, &size, nullptr, 0) ==
-            0 &&
+    if (sysctlbyname("hw.optional.arm.FEAT_AES", &available, &size, nullptr,
+                     0) == 0 &&
         size == sizeof(available))
     {
         return available ? Support::Available : Support::Unavailable;
