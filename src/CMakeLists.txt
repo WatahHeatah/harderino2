@@ -1104,6 +1104,30 @@ if (BUILD_APP)
         add_executable(${EXECUTABLE_PROJECT} main.cpp)
     endif()
 
+    if (CHATTERINO_HARDENED_MIMALLOC)
+        if (NOT WIN32 OR NOT MSVC OR NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreadedDLL")
+            message(FATAL_ERROR "The hardened mimalloc variant requires Windows MSVC Release /MD.")
+        endif()
+        foreach(_mi_file
+            "${MIMALLOC_ROOT}/include/mimalloc.h"
+            "${MIMALLOC_ROOT}/lib/mimalloc-secure.dll.lib"
+            "${MIMALLOC_ROOT}/bin/mimalloc-secure.dll"
+            "${MIMALLOC_ROOT}/bin/mimalloc-redirect.dll")
+            if (NOT EXISTS "${_mi_file}")
+                message(FATAL_ERROR "Missing pinned mimalloc component: ${_mi_file}")
+            endif()
+        endforeach()
+        file(SHA256 "${MIMALLOC_ROOT}/bin/mimalloc-redirect.dll" _mi_redirect_hash)
+        string(TOUPPER "${_mi_redirect_hash}" _mi_redirect_hash)
+        if (NOT _mi_redirect_hash STREQUAL MIMALLOC_REDIRECT_SHA256)
+            message(FATAL_ERROR "The mimalloc redirector differs from the pinned release.")
+        endif()
+        target_include_directories(${EXECUTABLE_PROJECT} PRIVATE "${MIMALLOC_ROOT}/include")
+        target_compile_definitions(${EXECUTABLE_PROJECT} PRIVATE CHATTERINO_HARDENED_MIMALLOC)
+        # Link before the application's other libraries so the loader sees mimalloc first.
+        target_link_libraries(${EXECUTABLE_PROJECT} PRIVATE "${MIMALLOC_ROOT}/lib/mimalloc-secure.dll.lib")
+    endif()
+
     if(CHATTERINO_SANITIZER_SUPPORT)
         add_sanitizers(${EXECUTABLE_PROJECT})
     endif()

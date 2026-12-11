@@ -32,8 +32,13 @@
 #include <QStringList>
 #ifdef Q_OS_WIN
 #    include <shobjidl_core.h>
+#    ifdef CHATTERINO_HARDENED_MIMALLOC
+#        include <mimalloc.h>
+#        include <windows.h>
+#    endif
 #endif
 
+#include <cstdio>
 #include <iostream>
 #include <memory>
 
@@ -41,6 +46,19 @@ using namespace chatterino;
 
 int main(int argc, char **argv)
 {
+#ifdef CHATTERINO_HARDENED_MIMALLOC
+    if (mi_version() != 30702 || !mi_is_redirected())
+    {
+        constexpr auto message =
+            "Secure mimalloc CRT redirection failed. Harderino will not start.\n";
+        std::fputs(message, stderr);
+        OutputDebugStringA(message);
+        MessageBoxW(nullptr,
+                    L"Secure mimalloc CRT redirection failed. Harderino will not start.",
+                    L"Harderino allocator initialization", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+#endif
     QApplication a(argc, argv);
     tls::configureQtClientPreferences();
 

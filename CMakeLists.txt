@@ -20,6 +20,7 @@ if(WIN32 AND NOT MINGW)
 endif()
 
 option(BUILD_APP "Build Chatterino" ON)
+option(CHATTERINO_HARDENED_MIMALLOC "Use the opt-in Windows hardened mimalloc runtime" OFF)
 option(BUILD_TESTS "Build the tests for Chatterino" OFF)
 option(BUILD_BENCHMARKS "Build the benchmarks for Chatterino" OFF)
 option(BUILD_EMBED "Build the chatterino-embed plugin" OFF)

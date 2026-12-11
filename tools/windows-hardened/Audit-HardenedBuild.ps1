@@ -8,6 +8,9 @@ $roots = [ordered]@{
 if ($HarfBuzzVariant) {
     $roots.harfbuzz = Join-Path $hard "b/$hbName"
 }
+if ($Mimalloc) {
+    $roots.mimalloc = Join-Path $hard "b/mimalloc-v$($mimallocPin.Version)"
+}
 $conanGraph = Get-Content -LiteralPath "$conanOutput/graph.json" -Raw | ConvertFrom-Json
 foreach ($package in $conanGraph.graph.nodes.PSObject.Properties.Value |
          Where-Object { $_.name -in 'hunspell','zlib' }) {
@@ -133,7 +136,8 @@ if ($sslAuxiliaryCoverage | Where-Object {
         $_.LinkerVersion -eq '14.52') -or
         $_.CfgHeader -or $_.Fids -or $_.EhTable -or $_.EhTargets
 }) { throw 'An OpenSSL CLI or provider image has unexpected mitigation coverage.' }
-$coffRoots = @($roots.Values) + @((Join-Path $hard "b/$openSslName"))
+$coffRoots = @($roots.Values)
+$coffRoots += Join-Path $hard "b/$openSslName"
 Invoke-Checked $python (@("$PSScriptRoot/audit_hardened_objects.py",'--logs',$logs) + $coffRoots) 'coff-audit.log'
 
 $systemImports = Import-Csv -LiteralPath "$logs/runtime-imports.csv" |

@@ -21,12 +21,14 @@ $coverage = foreach ($image in $images) {
     $origin = switch -Regex ($image.Name) {
         '^chatterino\.exe$' { 'Chatterino' }
         '^lib(crypto|ssl)-3-x64\.dll$' { 'OpenSSL' }
+        '^mimalloc-secure\.dll$' { 'mimalloc from source' }
+        '^mimalloc-redirect\.dll$' { 'Official mimalloc redirector' }
         '^(d3dcompiler_47|dxcompiler|dxil|msvcp140.*|vcruntime140.*)\.dll$' { 'Microsoft redistributable' }
         default { 'Qt from source' }
     }
     $feat = [regex]::Match($report,'C/C\+\+=(\d+), /GS=(\d+), /sdl=(\d+), guardN=(\d+)')
     $pdb = [regex]::Match($report,'(?m)Format: RSDS, (\{[^}]+\}), (\d+), ([^\r\n]+\.pdb)')
-    if ($origin -ne 'Microsoft redistributable' -and $pdb.Success) {
+    if ($origin -notin 'Microsoft redistributable','Official mimalloc redirector' -and $pdb.Success) {
         $pdbPath = $pdb.Groups[3].Value
         $pdbDir = Join-Path $symbols (Split-Path -Parent $relative)
         New-Item -ItemType Directory -Force $pdbDir | Out-Null
@@ -61,12 +63,23 @@ $coverage = foreach ($image in $images) {
     }
 }
 $coverage | Export-Csv -LiteralPath "$logs/image-mitigation-coverage.csv" -NoTypeInformation
+if ($Mimalloc) {
+    $redirect = @($coverage | Where-Object Origin -eq 'Official mimalloc redirector')
+    $allocator = @($coverage | Where-Object Origin -eq 'mimalloc from source')
+    if ($redirect.Count -ne 1 -or $allocator.Count -ne 1 -or
+        $redirect[0].SHA256 -ne $mimallocPin.RedirectSha256 -or
+        -not ($redirect[0].X64 -and $redirect[0].ASLR -and $redirect[0].HighEntropy -and $redirect[0].DEP) -or
+        $redirect[0].CfgHeader -or $redirect[0].Fids -or $redirect[0].EhTable -or
+        $redirect[0].EhTargets -or $redirect[0].CET) {
+        throw 'The official redirector exception does not match its pinned hash and known PE properties.'
+    }
+}
 $unprotected = $coverage | Where-Object {
-    $_.Origin -ne 'Microsoft redistributable' -and (
+    $_.Origin -notin 'Microsoft redistributable','Official mimalloc redirector' -and (
         -not ($_.X64 -and $_.ASLR -and $_.Relocations -and $_.HighEntropy -and $_.LargeAddress -and
             $_.DEP -and $_.CET -and $_.PdbGuid -and $_.LinkerVersion -eq '14.52') -or
         ($_.Origin -eq 'OpenSSL' -and ($_.CfgHeader -or $_.Fids -or $_.EhTable -or $_.EhTargets)) -or
-        ($_.Origin -in 'Chatterino','Qt from source' -and
+        ($_.Origin -in 'Chatterino','Qt from source','mimalloc from source' -and
             -not ($_.CfgHeader -and $_.CfgInstrumented -and $_.Fids -and $_.EhTable -and $_.EhTargets))
     )
 }
