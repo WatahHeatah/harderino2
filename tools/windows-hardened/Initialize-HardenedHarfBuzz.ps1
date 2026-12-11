@@ -18,5 +18,5 @@ if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $pin.Sha256)
     throw "HarfBuzz release SHA-256 mismatch: $archive"
 }
 & $python -B "$PSScriptRoot/prepare_sources.py" $archive $pin.Sha256 $name `
-    (Join-Path $hard 'sources') --materialize-symlinks
+    $hardenedSources --materialize-symlinks
 if ($LASTEXITCODE -ne 0) { throw "HarfBuzz source preparation failed: $name" }

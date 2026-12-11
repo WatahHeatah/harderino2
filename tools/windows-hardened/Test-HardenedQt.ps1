@@ -2,7 +2,7 @@ $env:Path = "$qt/bin;$hard/$openSslName/bin;$env:Path"
 $env:QT_PLUGIN_PATH = Join-Path $qt 'plugins'
 $env:QT_QPA_PLATFORM = 'offscreen'
 $qtTestName = if ($HarfBuzzVariant) { "qt-$qtVersion-$hbName" } else { "qt-$qtVersion" }
-$qtTestLogs = Join-Path $dependencyRoot "logs/msvc-14.52/$qtTestName"
+$qtTestLogs = Join-Path $dependencyRoot "logs/$nativeToolchain/$qtTestName"
 $testTargets = [ordered]@{
     qtbase = @('tst_qbytearray','tst_qregularexpression','tst_qcryptographichash',
         'tst_qimagereader','tst_qimagewriter','tst_qmovie',

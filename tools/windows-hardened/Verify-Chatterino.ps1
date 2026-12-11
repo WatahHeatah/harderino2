@@ -3,6 +3,15 @@ $app = Join-Path $build 'bin/chatterino.exe'
 
 if ($Stage -in 'Deploy','All') {
     if (-not (Test-Path -LiteralPath $app -PathType Leaf)) { throw "Missing built application: $app" }
+    $redistRoot = Join-Path $env:VCToolsRedistDir 'onecore/x64'
+    $crt = @(Get-ChildItem -LiteralPath $redistRoot -Directory -Filter '*.CRT')
+    if ($crt.Count -ne 1) { throw "Expected one official x64 CRT directory in $redistRoot." }
+    $crtDlls = @(Get-ChildItem -LiteralPath $crt[0].FullName -File -Filter '*.dll')
+    $minimum = [version]'14.52.37032.0'
+    if (-not $RuntimeVerificationCandidate -and
+            ($crtDlls | Where-Object { [version]$_.VersionInfo.FileVersion -lt $minimum })) {
+        throw "The installed Microsoft redistributable is older than $minimum. Use -RuntimeVerificationCandidate for a local test package only."
+    }
     New-Item -ItemType Directory -Force $deploy | Out-Null
     Copy-Item -LiteralPath $app -Destination $deploy -Force
     Get-ChildItem -LiteralPath "$build/bin" -Filter '*.dll' -File |
@@ -26,6 +35,32 @@ if ($Stage -in 'Deploy','All') {
     }
     & "$source/.CI/deploy-crt.ps1" $deploy | Tee-Object -FilePath (Join-Path $logs 'deploy-crt.log')
     if (-not $?) { throw 'The upstream CRT deployment script failed.' }
+
+    $runtime = foreach ($vendorDll in $crtDlls) {
+        $packagedDll = Join-Path $deploy $vendorDll.Name
+        if (-not (Test-Path -LiteralPath $packagedDll -PathType Leaf)) { continue }
+        $sha = (Get-FileHash -LiteralPath $vendorDll.FullName -Algorithm SHA256).Hash
+        if ((Get-FileHash -LiteralPath $packagedDll -Algorithm SHA256).Hash -ne $sha) {
+            throw "Packaged CRT differs from the official redistributable: $packagedDll"
+        }
+        $signature = Get-AuthenticodeSignature -LiteralPath $packagedDll
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '\bO=Microsoft Corporation\b') {
+            throw "The official CRT signature could not be verified: $packagedDll ($($signature.Status))"
+        }
+        [pscustomobject]@{
+            Name = $vendorDll.Name
+            Version = $vendorDll.VersionInfo.FileVersion
+            Source = $vendorDll.FullName
+            Signature = $signature.Status
+            Signer = $signature.SignerCertificate.Subject
+            SHA256 = $sha
+        }
+    }
+    if (-not $runtime) { throw 'No Microsoft CRT files were deployed.' }
+    $runtime | Export-Csv -NoTypeInformation -LiteralPath "$logs/redistributable.csv"
+    if ($RuntimeVerificationCandidate) {
+        Write-Warning 'This deployment is for local runtime compatibility testing.'
+    }
 
     # The Qt SDK location must never be required at runtime.
     @('[Paths]', 'Prefix = .', 'Plugins = .') | Set-Content -LiteralPath "$deploy/qt.conf" -Encoding ascii
@@ -229,6 +264,18 @@ if ($Stage -in 'Smoke','All') {
             }
             $loadedOpenSsl | Select-Object ModuleName,FileName,FileVersionInfo |
                 ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$logs/runtime-openssl.json"
+            $expectedRuntime = Import-Csv -LiteralPath "$logs/redistributable.csv"
+            $loadedRuntime = foreach ($module in $process.Modules | Where-Object ModuleName -in $expectedRuntime.Name) {
+                $expected = $expectedRuntime | Where-Object Name -eq $module.ModuleName
+                $hash = (Get-FileHash -LiteralPath $module.FileName -Algorithm SHA256).Hash
+                if ($module.FileName -ne (Join-Path $runRoot $module.ModuleName) -or $hash -ne $expected.SHA256) {
+                    throw "Unexpected runtime module loaded: $($module.FileName)"
+                }
+                [pscustomobject]@{ Name = $module.ModuleName; LoadedPath = $module.FileName
+                    Version = $module.FileVersionInfo.FileVersion; SHA256 = $hash }
+            }
+            if (-not $loadedRuntime) { throw 'Chatterino did not load its app-local CRT.' }
+            $loadedRuntime | Export-Csv -NoTypeInformation -LiteralPath "$logs/runtime-redistributable.csv"
             $mitigations = Get-ChatterinoMitigation $process
             $mitigations | ConvertTo-Json | Set-Content -LiteralPath "$logs/process-mitigations.json"
             if (-not $mitigations.CfgEnabled) { throw 'Windows reports that process CFG is disabled.' }

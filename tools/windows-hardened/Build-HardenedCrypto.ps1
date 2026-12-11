@@ -37,38 +37,16 @@ if ($Stage -in 'Conan','All' -or ($Stage -eq 'OpenSSL' -and
     foreach ($recipe in 'boost','hunspell') {
         Invoke-DependencyCommand $conan @('export',"$source/tools/conan/$recipe") "conan-export-$recipe.log"
     }
-    # Only reuse zlib if the exact Stage 1 hardened binary is still in this cache.
-    $zlibBuild = @('--build=zlib/*')
-    if (Test-Path "$hard/conan/graph.json") {
-        $previous = Get-Content -LiteralPath "$hard/conan/graph.json" -Raw | ConvertFrom-Json
-        $zlib = $previous.graph.nodes.PSObject.Properties.Value | Where-Object { $_.ref -like 'zlib/1.4#*' }
-        if ($zlib -and $zlib.package_id -and $zlib.prev) {
-            $zlibRef = "$($zlib.ref.Split('%')[0]):$($zlib.package_id)#$($zlib.prev)"
-            $zlibPath = & $conan cache path $zlibRef 2>$null
-            if ($LASTEXITCODE -eq 0 -and (Test-Path "$zlibPath/lib/zlib.lib")) {
-                Invoke-DependencyCommand $conan @('cache','check-integrity',$zlibRef) 'conan-zlib-integrity.log'
-                $zlibBuild = @()
-            }
-        }
-    }
     $conanArgs = @(
         'install','--requires=boost/1.92.0','--requires=hunspell/1.7.6','--requires=zlib/1.4',
         '--tool-requires=strawberryperl/5.32.1.1','--tool-requires=nasm/2.16.01',
         '-o','boost/*:header_only=True','-o','hunspell/*:shared=False','-o','zlib/*:shared=False',
         '-pr:h',$profile,'-pr:b',$profile,'-g','CMakeDeps',
-        '--build=hunspell/*','--build=missing',
+        '--build=hunspell/*','--build=zlib/*','--build=missing',
         '--lockfile',"$PSScriptRoot/hardened-conan.lock",'--lockfile-out',"$conanOutput/conan.lock",
         '--output-folder',$conanOutput,'--format=json','--out-file',"$conanOutput/graph.json"
-    ) + $zlibBuild
+    )
     Invoke-DependencyCommand $conan $conanArgs 'conan-source-build.log'
-
-    if (-not $zlibBuild) {
-        $resolved = Get-Content -LiteralPath "$conanOutput/graph.json" -Raw | ConvertFrom-Json
-        $selected = $resolved.graph.nodes.PSObject.Properties.Value | Where-Object { $_.name -eq 'zlib' }
-        if ($selected.package_id -ne $zlib.package_id -or $selected.prev -ne $zlib.prev) {
-            throw 'Conan did not select the verified Stage 1 zlib binary.'
-        }
-    }
 
     # Conan's generated build files preserve the actual compile flags for later auditing.
     $zlibPackage = (Get-Content "$conanOutput/ZLIB-release-x86_64-data.cmake" |

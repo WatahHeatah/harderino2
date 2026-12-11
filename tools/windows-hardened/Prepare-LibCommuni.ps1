@@ -15,7 +15,7 @@ New-Item -ItemType Directory -Force $archiveRoot | Out-Null
 $communiArchive = Join-Path $archiveRoot "$communiName.tar"
 & git -C $communi archive --format=tar "--prefix=$communiName/" "--output=$communiArchive" $communiCommit
 if ($LASTEXITCODE -ne 0) { throw 'Could not archive the pinned LibCommuni tree.' }
-$sourceRoot = Join-Path $hard 'sources'
+$sourceRoot = $hardenedSources
 $checksum = (Get-FileHash -Algorithm SHA256 -LiteralPath $communiArchive).Hash
 & $python -B "$PSScriptRoot/prepare_sources.py" $communiArchive $checksum $communiName $sourceRoot `
     --manifest "$PSScriptRoot/patches/libcommuni-qt6.12.json"

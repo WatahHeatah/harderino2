@@ -54,8 +54,15 @@ separate pristine and working trees, and uses Qt's `system-harfbuzz` feature.
 On Windows, the release archive's `CLAUDE.md` symlink is materialized as a
 verified copy of `AGENTS.md`. This does not change compiled source. The
 ordinary hardened and upstream build paths do not acquire external HarfBuzz.
-The variant deploys under `.hardened/dist/master-hardened-qt-dependencies/`
+The variant deploys under `.hardened/dist/master-hardened-msvc-servicing/`
 with private symbols under the corresponding `.hardened/symbols/` directory.
+
+Deployment requires an official Microsoft x64 redistributable at least as
+recent as the compiler tools. The installer included with Visual Studio
+18.13.0 on the verification host supplied 14.52.37029. Use
+`-RuntimeVerificationCandidate` only for local tests of this pairing.
+It places the executable, private symbols, and logs under names ending in
+`-candidate` and records the signed app-local CRT files and their hashes.
 
 The application stage configures Release, compiles, deploys, runs CTest and
 EventSub pytest, starts a temporary portable copy, and audits the package.
@@ -65,8 +72,8 @@ The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
 Output defaults to `.hardened/`. The application is at
-`.hardened/dist/master-hardened-submodules/chatterino.exe`, its private PDBs
-are under `.hardened/symbols/master-hardened-submodules/`, and the build and
+`.hardened/dist/master-hardened-msvc-servicing-bundled-harfbuzz/chatterino.exe`, its private PDBs
+are under `.hardened/symbols/master-hardened-msvc-servicing-bundled-harfbuzz/`, and the build and
 audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 `-OutputRoot` to move generated files. For the application command,
 `-DependencyRoot` can point at an existing verified hardened dependency
@@ -74,14 +81,15 @@ workspace built with matching pins and configuration. Keep the cache in
 its original location because generated CMake files can contain resolved
 paths. A normal incremental rebuild runs the application command with the
 same dependency root. Native dependencies, working sources and Conan packages
-for this toolchain are staged under `deps/hardened-msvc-14.52` in that root.
+for this toolchain are staged under `deps/hardened-msvc-14.52.37032` in that root.
+Verified source copies use `deps/msvc37032-src` to keep Windows build paths short.
 See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
 
 ## Dependency pins
 
 | Component | Version and configuration |
 | --- | --- |
-| Compiler | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37029, linker 14.52.37029, SDK 10.0.28000.0, CMake 4.3.1-msvc1 and Ninja 1.13.2. |
+| Compiler | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37032, linker and PDB tools 14.52.37032, SDK 10.0.28000.2957, CMake 4.3.1-msvc1 and Ninja 1.13.2. |
 | Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
 | Optional external HarfBuzz | 15.2.0, official source SHA-256 pinned in `HardenedHarfBuzz.psd1`, static `/MD` Release build with no optional bindings, tools, or extra libraries. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |

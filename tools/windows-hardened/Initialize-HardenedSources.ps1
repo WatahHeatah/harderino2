@@ -12,7 +12,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 if (-not (Test-Path $python)) { throw 'Run Initialize-Tools.ps1 first.' }
 $downloads = Join-Path $downloads 'hardened'
-$sources = Join-Path $hard 'sources'
+$sources = $hardenedSources
 New-Item -ItemType Directory -Force $downloads,$sources | Out-Null
 $pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
 $release = "openssl-$($pin.Version)"

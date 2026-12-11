@@ -1,7 +1,7 @@
 # Dot-source after loading the workspace paths and the MSVC environment.
 $openSslPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedOpenSSL.psd1"
 $openSslName = "openssl-$($openSslPin.Version)"
-$hardLogs = Join-Path $dependencyRoot "logs/msvc-14.52/openssl-$($openSslPin.Version)"
+$hardLogs = Join-Path $dependencyRoot "logs/$nativeToolchain/openssl-$($openSslPin.Version)"
 New-Item -ItemType Directory -Force $hard,$hardLogs | Out-Null
 
 $hardCompilerFlags = '/GS /sdl /guard:cf /guard:ehcont /Z7'

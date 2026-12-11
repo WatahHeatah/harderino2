@@ -22,7 +22,7 @@ function Enter-MsvcEnvironment {
         throw 'The hardened build requires Windows x64.'
     }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    $installations = & $vswhere -products '*' -version '[18.11,19.0)' -format json | ConvertFrom-Json
+    $installations = & $vswhere -products '*' -version '[18.13.12503.80,18.13.12503.80]' -format json | ConvertFrom-Json
     $selected = $installations | Where-Object {
         $path = $_.installationPath
         $_.isComplete -and -not $_.isPrerelease -and
@@ -30,7 +30,7 @@ function Enter-MsvcEnvironment {
         (Test-Path "$path/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe") -and
         (Test-Path "$path/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")
     } | Sort-Object { [version]$_.installationVersion } -Descending | Select-Object -First 1
-    if (-not $selected) { throw 'Install stable Visual Studio 2026 with MSVC 14.52 x64/x86 and C++ CMake tools.' }
+    if (-not $selected) { throw 'Expected Visual Studio 2026 Stable 18.13.0 (18.13.12503.80) with MSVC 14.52 x64/x86 and C++ CMake tools.' }
     $install = $selected.installationPath
     $vcvars = Join-Path $install 'VC/Auxiliary/Build/vcvars64.bat'
     $sdk = '10.0.28000.0'
@@ -47,14 +47,24 @@ function Enter-MsvcEnvironment {
             throw "Unexpected executable on PATH: $tool."
         }
     }
-    $compiler = [version](Get-Item "$nativeBin/cl.exe").VersionInfo.FileVersion
-    $linker = [version](Get-Item "$nativeBin/link.exe").VersionInfo.FileVersion
-    if ($env:VCToolsVersion -notlike '14.52.*' -or $env:WindowsSDKVersion.TrimEnd('\') -ne $sdk -or
-        $compiler.Major -ne 19 -or $compiler.Minor -ne 52 -or
-        $linker.Major -ne 14 -or $linker.Minor -ne 52 -or
-        $compiler.Build -ne $linker.Build -or $compiler.Build -lt 37025) {
-        throw "Unexpected compiler ($compiler), linker ($linker), or Windows SDK."
+    if ($env:VCToolsVersion -notlike '14.52.*' -or $env:WindowsSDKVersion.TrimEnd('\') -ne $sdk) {
+        throw "Unexpected MSVC ($env:VCToolsVersion) or Windows SDK ($env:WindowsSDKVersion)."
     }
+    $nativeToolVersions = @("Visual Studio version: $($selected.installationVersion)")
+    foreach ($name in 'cl.exe','c1.dll','c1xx.dll','c2.dll','link.exe','lib.exe','dumpbin.exe',
+            'nmake.exe','ml64.exe','mspdbcore.dll','mspdb140.dll','mspdbsrv.exe','mspdbcmf.exe') {
+        $expected = if ($name -in 'cl.exe','c1.dll','c1xx.dll','c2.dll') { [version]'19.52.37032.0' } else { [version]'14.52.37032.0' }
+        $actual = [version](Get-Item -LiteralPath (Join-Path $nativeBin $name)).VersionInfo.FileVersion
+        if ($actual -ne $expected) { throw "Expected $name $expected, found $actual." }
+        $nativeToolVersions += "$name version: $actual"
+    }
+    foreach ($name in 'rc.exe','mt.exe','midl.exe','signtool.exe') {
+        $tool = Get-Command $name -CommandType Application
+        $actual = [version](Get-Item -LiteralPath $tool.Source).VersionInfo.ProductVersion
+        if ($actual -ne [version]'10.0.28000.2957') { throw "Expected SDK tool $name 10.0.28000.2957, found $actual." }
+        $nativeToolVersions += "$name SDK version: $actual"
+    }
+    $script:nativeToolVersions = $nativeToolVersions
     $script:vs = $install
     $tools = Join-Path $install 'Common7/IDE/CommonExtensions/Microsoft/CMake'
     $script:cmake = Join-Path $tools 'CMake/bin/cmake.exe'

@@ -33,11 +33,11 @@ function Invoke-DependencyCommand {
     param([string] $Tool, [string[]] $Arguments, [string] $Log)
     $logRoot = if ($Log -match '^qt(base|svg|imageformats)-') {
         $qtLogName = if ($HarfBuzzVariant) { "qt-$qtVersion-$hbName" } else { "qt-$qtVersion" }
-        Join-Path $dependencyRoot "logs/msvc-14.52/$qtLogName"
+        Join-Path $dependencyRoot "logs/$nativeToolchain/$qtLogName"
     } elseif ($Log -match '^harfbuzz-') {
-        Join-Path $dependencyRoot "logs/msvc-14.52/$hbName"
+        Join-Path $dependencyRoot "logs/$nativeToolchain/$hbName"
     } elseif ($Log -match '^(conan|hunspell|zlib)-') {
-        Join-Path $output 'logs/dependencies-stage2'
+        Join-Path $output "logs/$nativeToolchain/conan"
     } else { $hardLogs }
     New-Item -ItemType Directory -Force $logRoot | Out-Null
     $path = Join-Path $logRoot $Log
@@ -53,12 +53,13 @@ try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
     $toolLog = if ($Stage -in 'Conan','ConanTest') {
-        Join-Path $output 'logs/dependencies-stage2'
+        Join-Path $output "logs/$nativeToolchain/conan"
     } else { Split-Path $hardLogs }
     New-Item -ItemType Directory -Force $toolLog | Out-Null
     @(
         "Compiler: $((Get-Item (Get-Command cl.exe).Source).VersionInfo.FileVersion)"
         "Linker: $((Get-Item (Get-Command link.exe).Source).VersionInfo.FileVersion)"
+        $nativeToolVersions
         "Toolset: $env:VCToolsVersion"
         "Windows SDK: $env:WindowsSDKVersion"
         "Windows SDK servicing (mt.exe): $((Get-Item (Get-Command mt.exe).Source).VersionInfo.FileVersion)"
@@ -72,7 +73,7 @@ try {
         }
         & "$PSScriptRoot/Initialize-HardenedSources.ps1" -Stage $sourceStage -DependencyRoot $dependencyRoot
     }
-    $sources = Join-Path $hard 'sources/working'
+    $sources = Join-Path $hardenedSources 'working'
     $work = Join-Path $hard 'b'
     New-Item -ItemType Directory -Force $work | Out-Null
 
@@ -81,7 +82,7 @@ try {
     }
     if ($Stage -eq 'HarfBuzz' -or ($Stage -eq 'Qt' -and $HarfBuzzVariant)) {
         & "$PSScriptRoot/Initialize-HardenedHarfBuzz.ps1" -DependencyRoot $dependencyRoot
-        $hbSource = Join-Path $hard "sources/working/$hbName"
+        $hbSource = Join-Path $sources $hbName
         $hbBuild = Join-Path $hard "b/$hbName"
         $hbArgs = @(
             '-S',$hbSource,'-B',$hbBuild,'-G','Ninja',"-DCMAKE_MAKE_PROGRAM=$ninja",

@@ -6,6 +6,7 @@ param(
     [ValidateRange(1,128)]
     [int] $Jobs = 4,
     [switch] $HarfBuzzVariant,
+    [switch] $RuntimeVerificationCandidate,
     [string] $OutputRoot,
     [string] $DependencyRoot,
     [string] $BuildDirectory
@@ -15,7 +16,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = if ($HarfBuzzVariant) { 'master-hardened-qt-dependencies' } else { 'master-hardened-submodules' }
+$variant = if ($HarfBuzzVariant) { 'master-hardened-msvc-servicing' } else { 'master-hardened-msvc-servicing-bundled-harfbuzz' }
+if ($RuntimeVerificationCandidate) { $variant += '-candidate' }
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -25,6 +27,16 @@ $build = if ($BuildDirectory) {
 $deploy = Join-Path $output "dist/$variant"
 $logs = Join-Path $output "logs/$variant"
 New-Item -ItemType Directory -Force $build,$logs | Out-Null
+$toolchainMarker = Join-Path $build '.native-toolchain'
+if (Test-Path -LiteralPath $toolchainMarker) {
+    if ((Get-Content -LiteralPath $toolchainMarker -Raw).Trim() -ne $nativeToolchain) {
+        throw "The build directory belongs to another toolchain: $build"
+    }
+} elseif (Get-ChildItem -Force -LiteralPath $build | Select-Object -First 1) {
+    throw "Use an empty build directory for $nativeToolchain to avoid stale native objects: $build"
+} else {
+    Set-Content -LiteralPath $toolchainMarker -Value $nativeToolchain
+}
 
 function Invoke-Checked {
     param(
@@ -98,6 +110,7 @@ try {
             "Git: $(& git --version)"
             "MSVC: $($compiler.FileVersion)"
             "Linker: $((Get-Item (Get-Command link.exe).Source).VersionInfo.FileVersion)"
+            $nativeToolVersions
             "Toolset: $env:VCToolsVersion"
             "Windows SDK: $env:WindowsSDKVersion"
             "Visual Studio: $vs"

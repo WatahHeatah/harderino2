@@ -26,9 +26,9 @@ foreach ($entry in $roots.GetEnumerator()) {
     $path = $entry.Value
     $compilerRecords = @(Get-ChildItem "$path/CMakeFiles/*" -Include 'CMakeCCompiler.cmake','CMakeCXXCompiler.cmake' -File -Recurse)
     if (-not $compilerRecords -or ($compilerRecords | Where-Object {
-        (Get-Content -LiteralPath $_.FullName -Raw) -notmatch 'set\(CMAKE_(C|CXX)_COMPILER_VERSION "19\.52\.\d+(?:\.\d+)?"\)'
+        (Get-Content -LiteralPath $_.FullName -Raw) -notmatch 'set\(CMAKE_(C|CXX)_COMPILER_VERSION "19\.52\.37032(?:\.0)?"\)'
     })) {
-        throw "CMake does not record the MSVC 19.52 compiler for $path."
+        throw "CMake does not record MSVC 19.52.37032 for $path."
     }
     $commandLog = Join-Path $logs "ninja-$($entry.Key)-commands.txt"
     & $ninja -C $path -t commands | Set-Content -LiteralPath $commandLog
@@ -79,7 +79,8 @@ $sslCommands = @(Get-Content -LiteralPath ($sslLogs | Sort-Object LastWriteTime)
 $compile = @($sslCommands -match '^\s*"cl"\s.*\s-c\s')
 $sslLinks = @($sslCommands -match '^\s*(?:cmd /C ")?"link"\s')
 $asm = @($sslCommands -match '(?i)^\s*"?[^"]*nasm(?:\.exe)?"?\s.*\bwin64\b')
-if (-not $compile -or -not $sslLinks -or -not $asm -or
+if (-not ($sslCommands -match 'Program Maintenance Utility Version 14\.52\.37032(?:\.0)?\b') -or
+    -not $compile -or -not $sslLinks -or -not $asm -or
     ($sslCommands -match '(?i)(?:^|\s)[/-](?:guard:(?:cf|ehcont)|qspectre(?:-load(?:-cf)?)?)(?:\s|$)')) {
     throw 'OpenSSL command audit failed. Inspect openssl-build.log.'
 }
