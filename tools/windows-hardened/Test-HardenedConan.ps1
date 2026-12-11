@@ -9,7 +9,7 @@ function Get-PackageFolder([string] $File, [string] $Package) {
 
 $zlibPackage = Get-PackageFolder 'ZLIB-release-x86_64-data.cmake' 'zlib'
 $hunspell = Get-PackageFolder 'hunspell-release-x86_64-data.cmake' 'hunspell'
-$folder = Join-Path $output 'build/dependencies-stage2-checks'
+$folder = Join-Path $output "build/$nativeToolchain-conan-checks"
 New-Item -ItemType Directory -Force $folder | Out-Null
 $cl = (Get-Command cl.exe).Source
 $options = @('/nologo','/O2','/Ob2','/MD') + ($hardCompilerFlags -split ' ')

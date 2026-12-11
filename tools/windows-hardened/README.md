@@ -80,7 +80,7 @@ audit logs are under `.hardened/logs/`. Keep symbols and logs private. Use
 workspace built with matching pins and configuration. Keep the cache in
 its original location because generated CMake files can contain resolved
 paths. A normal incremental rebuild runs the application command with the
-same dependency root. Native dependencies, working sources and Conan packages
+same dependency root. Native build directories, installed libraries and Conan packages
 for this toolchain are staged under `deps/hardened-msvc-14.52.37032` in that root.
 Verified source copies use `deps/msvc37032-src` to keep Windows build paths short.
 See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
