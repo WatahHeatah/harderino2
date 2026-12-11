@@ -83,7 +83,7 @@ paths. A normal incremental rebuild runs the application command with the
 same dependency root. Native build directories, installed libraries and Conan packages
 for this toolchain are staged under `deps/hardened-msvc-14.52.37032` in that root.
 Verified source copies use `deps/msvc37032-src` to keep Windows build paths short.
-See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
+See the [toolchain modernization record](../../docs/TOOLCHAIN_MODERNIZATION.md).
 
 ## Dependency pins
 
@@ -94,7 +94,7 @@ See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
 | Optional external HarfBuzz | 15.2.0, official source SHA-256 pinned in `HardenedHarfBuzz.psd1`, static `/MD` Release build with no optional bindings, tools, or extra libraries. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
 | Conan | 2.28.1. Boost 1.92.0 headers, zlib 1.4 and Hunspell 1.7.6 static libraries from locked recipes in the hardened cache. The hardened application enables spellchecking. |
-| Plugin runtime | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../LUA_MODERNIZATION.md). |
+| Plugin runtime | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../docs/LUA_MODERNIZATION.md). |
 | OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, and the 14.52 toolset's NMake. |
 | Test tools | Python 3.12.10, libclang runtime 21.1.8, pytest 9.0.3, httpbox 0.2.1, PubSub test server 1.0.12. |
 

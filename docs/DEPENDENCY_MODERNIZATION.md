@@ -40,7 +40,7 @@ The Conan recipes pin the official archive checksums and the hardened lock
 pins the recipe revisions. The Boost recipe extracts only the header tree
 and license, avoiding long paths in the archive's generated documentation.
 Hunspell uses its upstream CMake build. Conan applies
-[`1.7.6-msvc-sdl-bounded-copy.patch`](tools/conan/hunspell/patches/1.7.6-msvc-sdl-bounded-copy.patch)
+[`1.7.6-msvc-sdl-bounded-copy.patch`](../tools/conan/hunspell/patches/1.7.6-msvc-sdl-bounded-copy.patch)
 to the MSVC build copy after checking the context with `git apply --check`.
 It replaces five CRT copy calls flagged by `/sdl` and keeps the existing
 copy lengths and termination. Patch SHA-256
@@ -49,7 +49,7 @@ The 1.7.2 Conan backport is absent from the 1.7.6 recipe. The standalone zlib
 recipe's existing filename compatibility patch remains needed by the hardened
 OpenSSL build. Existing Qt and LibCommuni patches are unchanged.
 
-The [vcpkg configuration](vcpkg-configuration.json) scopes
+The [vcpkg configuration](../vcpkg-configuration.json) scopes
 `c36b16e186507d561b18f6034d98639ec123cfda` to Boost and its build helper,
 Hunspell, and zlib. It retains the default baseline and the existing Qt and
 OpenSSL registry. Hunspell 1.7.5 is the newest official vcpkg port at that
@@ -59,7 +59,7 @@ revision.
 
 From an initialized recursive checkout with the Stage 1 toolchain, point
 `$dependencyRoot` at the verified dependency workspace. Use the existing
-[hardened build guide](tools/windows-hardened/README.md) for fresh environments.
+[hardened build guide](../tools/windows-hardened/README.md) for fresh environments.
 
 ```powershell
 .\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage Conan -DependencyRoot $dependencyRoot

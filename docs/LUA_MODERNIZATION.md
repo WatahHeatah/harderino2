@@ -41,7 +41,7 @@ permission and library restrictions carry forward.
 
 ## Reproduction
 
-Use the existing [hardened build guide](tools/windows-hardened/README.md) and
+Use the existing [hardened build guide](../tools/windows-hardened/README.md) and
 point `$dependencyRoot` at the verified Stage 2 dependency workspace.
 
 ```powershell

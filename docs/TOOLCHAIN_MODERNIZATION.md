@@ -55,7 +55,7 @@ settings. Qt, Conan and application builds still use parallel Ninja.
   utilities are prebuilt vendor inputs. Their versions and mitigation
   properties are separate from the rebuilt native outputs.
 
-The [hardened build guide](tools/windows-hardened/README.md) has the
+The [hardened build guide](../tools/windows-hardened/README.md) has the
 reproduction commands. Native builds, dependency working copies,
 installs, and the Conan cache use `deps/hardened-msvc-14.52`. The stage
 reuses hash-verified archives and tool installations. It generates a
@@ -279,7 +279,7 @@ the startup difference.
 
 ### Reproduction and integration status
 
-See the [hardened build commands](tools/windows-hardened/README.md).
+See the [hardened build commands](../tools/windows-hardened/README.md).
 Use the HarfBuzz variant and the same output root for the OpenSSL,
 Qt, QtTest, ConanTest and application stages. The application was
 compiled at servicing infrastructure commit
