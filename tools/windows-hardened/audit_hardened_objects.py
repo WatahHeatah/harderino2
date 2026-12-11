@@ -16,6 +16,8 @@ BIGOBJ = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
 OPTIONS = re.compile(r"(?i)(?<!\S)[/-](gs-?|sdl-?|guard:cf-?|guard:ehcont-?|qspectre[^\s]*)\b-?")
 REQUIRED = {"gs", "sdl", "guard:cf", "guard:ehcont"}
 EVIDENCE = ("objects", "ltcg_objects", "gfids", "ehcont", "cfg_calls", "stack_cookie_refs")
+PNG_LTO_EXCEPTION = "qtbase-everywhere-src-6.12.1/src/gui/image/qpnghandler.cpp"
+QFONT_TEST_LTO_EXCEPTION = "qtbase-everywhere-src-6.12.1/tests/auto/gui/text/qfont/tst_qfont.cpp"
 
 
 def coff(data):
@@ -148,15 +150,32 @@ def main():
                 prohibited = {flag for flag in flags if flag.endswith("-") or flag.startswith("qspectre")}
                 built_compiles += 1
                 gl_flags = re.findall(r"(?i)(?<!\S)[/-]gl-?(?=\s|$)", item["command"])
-                ir_object = bool(inspect(obj)["ltcg_objects"])
+                object_evidence = inspect(obj)
+                ir_object = bool(object_evidence["ltcg_objects"])
                 full_lto = bool(gl_flags) and all(flag.lower().endswith("gl") for flag in gl_flags)
-                if args.lto and not (full_lto and ir_object):
+                source = Path(item["file"]).as_posix().lower()
+                is_qtbase = args.lto and root.name == "qtbase"
+                is_png_handler = is_qtbase and source.endswith(PNG_LTO_EXCEPTION)
+                is_qfont_test = is_qtbase and source.endswith(QFONT_TEST_LTO_EXCEPTION)
+                native_exception = (bool(gl_flags) and gl_flags[-1].lower() == "/gl-" and
+                                    all(flag.lower() == "/gl" for flag in gl_flags[:-1]) and
+                                    bool(object_evidence["objects"]) and not ir_object)
+                png_exception = (is_png_handler and native_exception and
+                                 "cmake_pch" not in item["command"].lower())
+                qfont_exception = is_qfont_test and native_exception
+                if is_png_handler and not png_exception:
+                    lto_failures.append(f"Qt PNG handler exception missing: {obj}")
+                if is_qfont_test and not qfont_exception:
+                    lto_failures.append(f"Qt qfont test exception missing: {obj}")
+                if args.lto and not ((full_lto and ir_object) or png_exception or qfont_exception):
                     lto_failures.append(str(obj))
                 if not args.lto and (gl_flags or ir_object):
                     lto_failures.append(str(obj))
                 commands.append({
                     "root": str(root), "file": item["file"],
                     "object": str(obj), "gl": full_lto, "ltcg_object": ir_object,
+                    "exception": ("QtGui PNG setjmp boundary" if png_exception else
+                                  "Qt qfont test link" if qfont_exception else ""),
                     "required_missing": " ".join(sorted(REQUIRED - flags)),
                     "prohibited": " ".join(sorted(prohibited)),
                 })
@@ -169,7 +188,7 @@ def main():
     output_csv(args.logs / "coff-evidence.csv", ("path", "kind", *EVIDENCE), rows)
     output_csv(args.logs / "coff-summary.csv", ("root", *EVIDENCE), summaries)
     output_csv(args.logs / "compiled-command-audit.csv",
-               ("root", "file", "object", "gl", "ltcg_object", "required_missing", "prohibited"),
+               ("root", "file", "object", "gl", "ltcg_object", "exception", "required_missing", "prohibited"),
                commands)
     if lto_failures:
         raise SystemExit("LTO evidence mismatch:\n" + "\n".join(lto_failures[:30]))

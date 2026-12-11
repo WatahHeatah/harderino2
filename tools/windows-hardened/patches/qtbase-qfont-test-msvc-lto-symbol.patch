@@ -1,0 +1,15 @@
+diff --git a/tests/auto/gui/text/qfont/CMakeLists.txt b/tests/auto/gui/text/qfont/CMakeLists.txt
+index 296303b..85441b8 100644
+--- a/tests/auto/gui/text/qfont/CMakeLists.txt
++++ b/tests/auto/gui/text/qfont/CMakeLists.txt
+@@ -34,5 +34,10 @@ qt_internal_add_test(tst_qfont
+     BUILTIN_TESTDATA
+ )
+ 
++# MSVC /GL in this test references a QtGui-private, non-exported destructor.
++if(MSVC AND CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
++    set_source_files_properties(tst_qfont.cpp PROPERTIES COMPILE_OPTIONS "/GL-")
++endif()
++
+ ## Scopes:
+ #####################################################################

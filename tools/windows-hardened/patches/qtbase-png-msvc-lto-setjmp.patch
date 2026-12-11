@@ -1,0 +1,18 @@
+diff --git a/src/gui/CMakeLists.txt b/src/gui/CMakeLists.txt
+index 23aa80d..885a244 100644
+--- a/src/gui/CMakeLists.txt
++++ b/src/gui/CMakeLists.txt
+@@ -675,6 +675,13 @@ qt_internal_extend_target(Gui CONDITION QT_FEATURE_png
+         WrapPNG::WrapPNG
+ )
+ 
++# MSVC /GL on this setjmp/longjmp boundary aborts on malformed PNGs.
++if(MSVC AND CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
++    set_source_files_properties(image/qpnghandler.cpp PROPERTIES
++        COMPILE_OPTIONS "/GL-"
++        SKIP_PRECOMPILE_HEADERS ON)
++endif()
++
+ qt_internal_extend_target(Gui
+     CONDITION
+         QT_FEATURE_png AND WIN32 AND MINGW AND

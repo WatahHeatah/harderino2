@@ -17,6 +17,32 @@
           "after": "1520c681f4a8304683536881d44fdc9b34d842d6fd944b07107f0b5de805f579"
         }
       }
+    },
+    {
+      "file": "qtbase-png-msvc-lto-setjmp.patch",
+      "sha256": "cbb0ca1e34c721841095a987d00f307cfe66574b31e9fedf3f559582ec7ab0b5",
+      "purpose": "Compile only QtGui's PNG handler without MSVC /GL when Release IPO is enabled. Its setjmp recovery aborts on malformed PNGs with this toolset; skip its LTO PCH to avoid an option mismatch.",
+      "applicability": "QtBase 6.12.1 with MSVC 19.52.37032 and Release IPO. Inactive for non-LTO builds.",
+      "upstream": "https://cmake.org/cmake/help/latest/prop_sf/SKIP_PRECOMPILE_HEADERS.html",
+      "replacements": {
+        "src/gui/CMakeLists.txt": {
+          "before": "d0d9b16cbe3269ba481839c5154829464f3f41e797c296ef37dc9b76a98214cc",
+          "after": "baa1cf34f69b19731ad57e70646adff3d942eb22e16d100ec1b3bee1371d0037"
+        }
+      }
+    },
+    {
+      "file": "qtbase-qfont-test-msvc-lto-symbol.patch",
+      "sha256": "8fcc19c0d8aa580884a79cc5a4c72ffa009360a4f26b4e18613e9eb43bd90009",
+      "purpose": "Compile only the Qt qfont test translation unit without MSVC /GL. With Release IPO the test links against a QtGui-private, non-exported destructor; the production Qt libraries retain LTO.",
+      "applicability": "QtBase 6.12.1 tests with MSVC 19.52.37032 and Release IPO. Inactive for non-LTO builds.",
+      "upstream": "https://cmake.org/cmake/help/latest/prop_sf/COMPILE_OPTIONS.html",
+      "replacements": {
+        "tests/auto/gui/text/qfont/CMakeLists.txt": {
+          "before": "5d93009cbe820721ea0289c24aa869473bd7b6ce04fda340cb48674df91f87bc",
+          "after": "20026ef7a6151f13d5b878a6bcd9f7bce147be887d3d36ae7812c3f058f157a1"
+        }
+      }
     }
   ]
 }

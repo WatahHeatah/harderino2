@@ -112,6 +112,20 @@ try {
     $env:Path = "$ssl/bin;$env:Path"
     $env:Path = "$qtBin;$(Split-Path $cmake);$(Split-Path $ninja);$(Split-Path $python);$env:Path"
 
+    # A dependency may have been rebuilt after configuration. Keep the
+    # application and deployment runtime DLLs aligned with the pinned builds.
+    New-Item -ItemType Directory -Force "$build/bin" | Out-Null
+    foreach ($name in 'libssl-3-x64.dll','libcrypto-3-x64.dll') {
+        $runtimeDll = Join-Path "$ssl/bin" $name
+        if (-not (Test-Path -LiteralPath $runtimeDll -PathType Leaf)) {
+            throw "Missing pinned OpenSSL runtime: $runtimeDll"
+        }
+        Copy-Item -LiteralPath $runtimeDll -Destination "$build/bin/$name" -Force
+    }
+    if ($Mimalloc) {
+        Copy-Item -LiteralPath "$mimallocRoot/bin/mimalloc-secure.dll","$mimallocRoot/bin/mimalloc-redirect.dll" `
+            -Destination "$build/bin" -Force
+    }
     if ($Stage -in 'Configure','All') {
         $installedQtVersion = & "$qtBin/qmake.exe" -query QT_VERSION
         if ($LASTEXITCODE -ne 0 -or $installedQtVersion -ne $qtVersion) {
@@ -180,13 +194,7 @@ try {
                 '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release'
         }
         if (-not $Mimalloc) { $cmakeArgs += '-DCHATTERINO_HARDENED_MIMALLOC=OFF' }
-        New-Item -ItemType Directory -Force "$build/bin" | Out-Null
-        Get-ChildItem -LiteralPath "$ssl/bin" -Filter 'lib*-3-x64.dll' -File |
-            Copy-Item -Destination "$build/bin" -Force
-        if ($Mimalloc) {
-            Copy-Item -LiteralPath "$mimallocRoot/bin/mimalloc-secure.dll","$mimallocRoot/bin/mimalloc-redirect.dll" `
-                -Destination "$build/bin" -Force
-        }
+
         $cmakeArgs += '-DSKIP_LUA_DEFINITIONS_GENERATION=ON'
         Invoke-Checked $cmake $cmakeArgs 'configure.log'
     }
