@@ -1,11 +1,12 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([switch] $RuntimeVerificationCandidate, [string] $OutputRoot, [string] $DependencyRoot)
+param([switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot, [string] $DependencyRoot)
 
 $ErrorActionPreference = 'Stop'
 $suffix = if ($RuntimeVerificationCandidate) { '-candidate' } else { '' }
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
+$miVariant = Get-HardenedVariant -HarfBuzz -Allocator -Candidate:$RuntimeVerificationCandidate
 $hb = Import-PowerShellDataFile "$PSScriptRoot/HardenedHarfBuzz.psd1"
 $qt = Join-Path $hard "qt-$qtVersion-harfbuzz-$($hb.Version)"
 . "$PSScriptRoot/Toolchain.ps1"
@@ -13,9 +14,9 @@ $pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedMimalloc.psd1"
 $mi = Join-Path $hard "mimalloc-v$($pin.Version)"
 $ssl = Join-Path $hard 'openssl-3.5.10'
 $build = Join-Path $output "build/mimalloc-coverage-probe-$nativeToolchain$suffix"
-$run = Join-Path $output "smoke/mimalloc-coverage-probe-msvc-14.52.37032$suffix"
-$logs = Join-Path $output "logs/master-hardened-msvc-servicing-mimalloc$suffix"
-$package = Join-Path $output "dist/master-hardened-msvc-servicing-mimalloc$suffix"
+$run = Join-Path $output "smoke/mimalloc-coverage-probe-$nativeToolchain$suffix"
+$logs = Join-Path $output "logs/$miVariant"
+$package = Join-Path $output "dist/$miVariant"
 $communiLink = & git -C $source ls-tree HEAD -- lib/libcommuni
 if ($LASTEXITCODE -ne 0 -or $communiLink -notmatch '^160000 commit ([0-9a-f]{40})\s+lib/libcommuni$') {
     throw 'Unable to resolve the pinned LibCommuni source revision.'
@@ -38,7 +39,8 @@ try {
         "-DOPENSSL_CRYPTO_LIBRARY=$ssl/lib/libcrypto.lib",
         "-DMIMALLOC_ROOT=$mi", "-DCHATTERINO_ROOT=$source",
         "-DLIBCOMMUNI_ROOT=$communiRoot",
-        "-DCHATTERINO_BUILD=$output/build/master-hardened-msvc-servicing-mimalloc$suffix")
+        "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease",
+        "-DCHATTERINO_BUILD=$output/build/$miVariant")
     & $cmake @args 2>&1 | Tee-Object -FilePath "$logs/coverage-configure.log"
     if ($LASTEXITCODE -ne 0) { throw 'Allocator coverage probe configure failed.' }
     & $cmake --build $build --parallel 4 --verbose 2>&1 | Tee-Object -FilePath "$logs/coverage-build.log"

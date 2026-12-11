@@ -1,15 +1,14 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([switch] $RuntimeVerificationCandidate, [string] $OutputRoot, [ValidateRange(2,50)] [int] $Pairs = 5)
+param([switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot, [ValidateRange(2,50)] [int] $Pairs = 5)
 
 $ErrorActionPreference = 'Stop'
 $suffix = if ($RuntimeVerificationCandidate) { '-candidate' } else { '' }
-$root = if ($OutputRoot) { [IO.Path]::GetFullPath($OutputRoot, (Get-Location).Path) } else {
-    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../.hardened'))
-}
-$run = Join-Path $root "smoke/mimalloc-coverage-probe-msvc-14.52.37032$suffix"
+. "$PSScriptRoot/Paths.ps1"
+$miVariant = Get-HardenedVariant -HarfBuzz -Allocator -Candidate:$RuntimeVerificationCandidate
+$run = Join-Path $output "smoke/mimalloc-coverage-probe-$nativeToolchain$suffix"
 $gif = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../resources/examples/moving.gif'))
-$logs = Join-Path $root "logs/master-hardened-msvc-servicing-mimalloc$suffix"
+$logs = Join-Path $output "logs/$miVariant"
 $saved = $env:Path
 $rows = @()
 try {

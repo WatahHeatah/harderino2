@@ -1,15 +1,13 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([switch] $RuntimeVerificationCandidate, [string] $OutputRoot)
+param([switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot)
 
 $ErrorActionPreference = 'Stop'
-$suffix = if ($RuntimeVerificationCandidate) { '-candidate' } else { '' }
-$root = if ($OutputRoot) { [IO.Path]::GetFullPath($OutputRoot, (Get-Location).Path) } else {
-    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../.hardened'))
-}
-$package = Join-Path $root "dist/master-hardened-msvc-servicing-mimalloc$suffix"
-$run = Join-Path $root "smoke/mimalloc-failure/$([Guid]::NewGuid().ToString('N'))"
-$logs = Join-Path $root "logs/master-hardened-msvc-servicing-mimalloc$suffix"
+. "$PSScriptRoot/Paths.ps1"
+$miVariant = Get-HardenedVariant -HarfBuzz -Allocator -Candidate:$RuntimeVerificationCandidate
+$package = Join-Path $output "dist/$miVariant"
+$run = Join-Path $output "smoke/mimalloc-failure/$([Guid]::NewGuid().ToString('N'))"
+$logs = Join-Path $output "logs/$miVariant"
 New-Item -ItemType Directory -Force $run,$logs | Out-Null
 foreach ($file in Get-ChildItem -LiteralPath $package -Recurse -File) {
     $relative = [IO.Path]::GetRelativePath($package,$file.FullName)

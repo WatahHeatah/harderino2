@@ -7,6 +7,7 @@ param(
     [int] $Jobs = 4,
     [switch] $HarfBuzzVariant,
     [switch] $RuntimeVerificationCandidate,
+    [switch] $NoLto,
     [string] $OutputRoot,
     [string] $DependencyRoot,
     [string] $BuildDirectory,
@@ -17,9 +18,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = if ($HarfBuzzVariant) { 'master-hardened-msvc-servicing' } else { 'master-hardened-msvc-servicing-bundled-harfbuzz' }
-if ($Mimalloc) { $variant += '-mimalloc' }
-if ($RuntimeVerificationCandidate) { $variant += '-candidate' }
+$variant = Get-HardenedVariant -HarfBuzz:$HarfBuzzVariant -Allocator:$Mimalloc -Candidate:$RuntimeVerificationCandidate
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -103,6 +102,8 @@ try {
         $env:Path = "$mimallocRoot/bin;$env:Path"
     }
     $hardCmakeFlags = @(
+        "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease"
+        "-DCHATTERINO_LTO=$ipoRelease"
         "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS $hardCompilerFlags",
         "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc $hardCompilerFlags",
         "-DCMAKE_EXE_LINKER_FLAGS=$hardLinkerFlags", "-DCMAKE_SHARED_LINKER_FLAGS=$hardLinkerFlags",

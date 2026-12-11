@@ -1,20 +1,19 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [switch] $RuntimeVerificationCandidate, [string] $OutputRoot,
+    [switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot,
     [ValidateRange(2,50)] [int] $Pairs = 5
 )
 
 $ErrorActionPreference = 'Stop'
-$suffix = if ($RuntimeVerificationCandidate) { '-candidate' } else { '' }
-$root = if ($OutputRoot) { [IO.Path]::GetFullPath($OutputRoot, (Get-Location).Path) } else {
-    [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../.hardened'))
-}
+. "$PSScriptRoot/Paths.ps1"
+$plainVariant = Get-HardenedVariant -HarfBuzz -Candidate:$RuntimeVerificationCandidate
+$miVariant = Get-HardenedVariant -HarfBuzz -Allocator -Candidate:$RuntimeVerificationCandidate
 $packages = [ordered]@{
-    SegmentHeap = Join-Path $root "dist/master-hardened-msvc-servicing$suffix"
-    SecureMimalloc = Join-Path $root "dist/master-hardened-msvc-servicing-mimalloc$suffix"
+    SegmentHeap = Join-Path $output "dist/$plainVariant"
+    SecureMimalloc = Join-Path $output "dist/$miVariant"
 }
-$logs = Join-Path $root "logs/master-hardened-msvc-servicing-mimalloc$suffix"
+$logs = Join-Path $output "logs/$miVariant"
 New-Item -ItemType Directory -Force $logs | Out-Null
 $runs = @()
 for ($i = 0; $i -le $Pairs; $i++) {
@@ -22,7 +21,7 @@ for ($i = 0; $i -le $Pairs; $i++) {
     foreach ($label in $order) {
         $package = $packages[$label]
         if (-not (Test-Path -LiteralPath "$package/chatterino.exe")) { throw "Missing package: $package" }
-        $run = Join-Path $root "smoke/allocator-benchmark/$([Guid]::NewGuid().ToString('N'))"
+        $run = Join-Path $output "smoke/allocator-benchmark/$([Guid]::NewGuid().ToString('N'))"
         New-Item -ItemType Directory -Force $run | Out-Null
         foreach ($file in Get-ChildItem -LiteralPath $package -Recurse -File) {
             $relative = [IO.Path]::GetRelativePath($package,$file.FullName)

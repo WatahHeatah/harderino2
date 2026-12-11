@@ -14,6 +14,10 @@ New-Item -ItemType Directory -Force $folder | Out-Null
 $cl = (Get-Command cl.exe).Source
 $options = @('/nologo','/O2','/Ob2','/MD') + ($hardCompilerFlags -split ' ')
 $link = @('/link') + ($hardLinkerFlags -split ' ')
+if ($ltoEnabled) {
+    $options += '/GL'
+    $link += '/LTCG'
+}
 $rootZlib = Join-Path (Split-Path $zlibPackage) 'b/src'
 $hunspellCorpus = Join-Path (Split-Path $hunspell) 'b/src/tests'
 

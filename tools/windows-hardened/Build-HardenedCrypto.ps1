@@ -33,6 +33,7 @@ if ($Stage -in 'Conan','All' -or ($Stage -eq 'OpenSSL' -and
         "tools.build:cxxflags=$compileOptions"
         "tools.build:exelinkflags=$linkOptions"
         "tools.build:sharedlinkflags=$linkOptions"
+        ('tools.cmake.cmaketoolchain:extra_variables={"CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE":"' + $ipoRelease + '"}')
     ) | Set-Content $profile
     foreach ($recipe in 'boost','hunspell') {
         Invoke-DependencyCommand $conan @('export',"$source/tools/conan/$recipe") "conan-export-$recipe.log"
@@ -88,6 +89,11 @@ if ($Stage -in 'OpenSSL','OpenSSLTest','All') {
             # Use direct Configure inputs. CL and LINK override variables were cleared.
             $env:CFLAGS = '/MD /O2 /Ob2 /FS /GS /sdl'
             $env:LDFLAGS = "$hardImageFlags /LARGEADDRESSAWARE"
+            if ($ltoEnabled) {
+                $env:CFLAGS += ' /GL'
+                $env:LDFLAGS += ' /LTCG'
+                $env:ARFLAGS = '/nologo /LTCG'
+            }
             $configure = @(
                 "$sslSource/Configure",'VC-WIN64A','shared','--release','enable-fips','zlib',
                 "--prefix=$sslPrefix","--openssldir=$sslPrefix/ssl",
@@ -97,6 +103,7 @@ if ($Stage -in 'OpenSSL','OpenSSLTest','All') {
                 $makefile = Get-Content -LiteralPath "$sslBuild/makefile" -Raw
                 if (-not $makefile.Contains("CFLAGS=$env:CFLAGS") -or
                     -not $makefile.Contains("LDFLAGS=$env:LDFLAGS") -or
+                    ($ltoEnabled -and $makefile -notmatch '(?m)^ARFLAGS=.* /LTCG\b') -or
                     -not $makefile.Contains($openSslName)) {
                     throw 'The existing OpenSSL makefile does not match the pinned version and hardening flags.'
                 }
@@ -105,6 +112,7 @@ if ($Stage -in 'OpenSSL','OpenSSLTest','All') {
             }
             [Environment]::SetEnvironmentVariable('CFLAGS',$null,'Process')
             [Environment]::SetEnvironmentVariable('LDFLAGS',$null,'Process')
+            [Environment]::SetEnvironmentVariable('ARFLAGS',$null,'Process')
             Invoke-DependencyCommand $perl.FullName @('configdata.pm','--dump') 'openssl-configdata.log'
             # The upstream makefile shares compiler PDBs between targets.
             # Parallel Jom can produce C1041 even with /FS on this toolset.

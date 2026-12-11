@@ -7,6 +7,7 @@ param(
     [int] $Jobs = 6,
     [switch] $ResumeOpenSsl,
     [switch] $HarfBuzzVariant,
+    [switch] $NoLto,
     [string] $OutputRoot,
     [string] $DependencyRoot
 )

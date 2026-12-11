@@ -4,6 +4,7 @@ param(
     [ValidateSet('Prepare','Configure','Build','Test','All')]
     [string] $Stage = 'All',
     [ValidateRange(1,128)] [int] $Jobs = 4,
+    [switch] $NoLto,
     [string] $OutputRoot,
     [string] $DependencyRoot
 )
@@ -89,7 +90,8 @@ if ($Stage -in 'Configure','Build','Test','All') {
                 "-DCMAKE_EXE_LINKER_FLAGS=$hardLinkerFlags /LARGEADDRESSAWARE",
                 "-DCMAKE_SHARED_LINKER_FLAGS=$hardLinkerFlags /LARGEADDRESSAWARE",
                 "-DCMAKE_MODULE_LINKER_FLAGS=$hardLinkerFlags /LARGEADDRESSAWARE",
-                '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
+                '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+                "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease")
             & $cmake @args 2>&1 | Tee-Object -FilePath "$logs/configure.log"
             if ($LASTEXITCODE -ne 0) { throw 'mimalloc configure failed.' }
         }
