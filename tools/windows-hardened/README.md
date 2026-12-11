@@ -35,6 +35,28 @@ individually. The optional `QtTest` and `ConanTest` stages exercise the
 configured Qt test targets and the upstream zlib and Hunspell fixtures.
 OpenSSL compiles serially with NMake to avoid shared PDB contention.
 
+To build the optional Qt 6.12.1 variant with static HarfBuzz 15.2.0 instead
+of Qt's bundled 15.1.0 from a fresh clone, run:
+
+```powershell
+git submodule update --init --recursive
+.\tools\windows-hardened\Initialize-Tools.ps1
+.\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage Conan -Jobs 6
+.\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage OpenSSL -Jobs 6
+.\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage OpenSSLTest -Jobs 6
+.\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage Qt -HarfBuzzVariant -Jobs 6
+.\tools\windows-hardened\Build-HardenedDependencies.ps1 -Stage QtTest -HarfBuzzVariant -Jobs 6
+.\tools\windows-hardened\Build-Chatterino.ps1 -Stage All -HarfBuzzVariant -Jobs 6
+```
+
+The opt-in build verifies the official HarfBuzz archive, copies its source to
+separate pristine and working trees, and uses Qt's `system-harfbuzz` feature.
+On Windows, the release archive's `CLAUDE.md` symlink is materialized as a
+verified copy of `AGENTS.md`. This does not change compiled source. The
+ordinary hardened and upstream build paths do not acquire external HarfBuzz.
+The variant deploys under `.hardened/dist/master-hardened-qt-dependencies/`
+with private symbols under the corresponding `.hardened/symbols/` directory.
+
 The application stage configures Release, compiles, deploys, runs CTest and
 EventSub pytest, starts a temporary portable copy, and audits the package.
 Use `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, and `Audit`
@@ -61,6 +83,7 @@ See the [toolchain modernization record](../../TOOLCHAIN_MODERNIZATION.md).
 | --- | --- |
 | Compiler | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37029, linker 14.52.37029, SDK 10.0.28000.0, CMake 4.3.1-msvc1 and Ninja 1.13.2. |
 | Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
+| Optional external HarfBuzz | 15.2.0, official source SHA-256 pinned in `HardenedHarfBuzz.psd1`, static `/MD` Release build with no optional bindings, tools, or extra libraries. |
 | OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
 | Conan | 2.28.1. Boost 1.92.0 headers, zlib 1.4 and Hunspell 1.7.6 static libraries from locked recipes in the hardened cache. The hardened application enables spellchecking. |
 | Plugin runtime | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../LUA_MODERNIZATION.md). |

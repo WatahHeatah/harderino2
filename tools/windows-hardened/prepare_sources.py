@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -54,20 +55,39 @@ def prepare(args):
     with tempfile.TemporaryDirectory(prefix="prepare-", dir=args.root) as temporary:
         stage = Path(temporary)
         expected = {}
+        aliases = {}
         with tarfile.open(args.archive) as archive:
             for member in archive:
                 path = PurePosixPath(member.name)
                 if (path.parts[:1] != (args.source,) or ".." in path.parts
-                        or not (member.isfile() or member.isdir())):
+                        or not (member.isfile() or member.isdir()
+                                or (args.materialize_symlinks and member.issym()))):
                     raise ValueError(f"Unexpected archive entry: {member.name}")
                 if member.isfile():
                     with archive.extractfile(member) as content:
                         expected[PurePosixPath(*path.parts[1:]).as_posix()] = (
                             hashlib.file_digest(content, "sha256").hexdigest()
                         )
+                elif member.issym():
+                    target = posixpath.normpath(posixpath.join(
+                        posixpath.dirname(member.name), member.linkname))
+                    if not target.startswith(args.source + "/") or target == member.name:
+                        raise ValueError(f"Unsafe source alias: {member.name}")
+                    aliases[member.name] = target
+            for name, target in aliases.items():
+                source_file = archive.getmember(target)
+                if not source_file.isfile():
+                    raise ValueError(f"Source alias does not name a file: {name}")
+                expected[PurePosixPath(name).relative_to(args.source).as_posix()] = (
+                    expected[PurePosixPath(target).relative_to(args.source).as_posix()]
+                )
             if not pristine.exists():
-                archive.extractall(stage, filter="data")
+                archive.extractall(stage,
+                                   members=(m for m in archive if m.name not in aliases),
+                                   filter="data")
                 unpacked = stage / args.source
+                for name, target in aliases.items():
+                    shutil.copyfile(stage / target, stage / name)
                 verify_tree(unpacked, expected)
                 unpacked.rename(pristine)
         verify_tree(pristine, expected)
@@ -111,4 +131,6 @@ if __name__ == "__main__":
     parser.add_argument("source")
     parser.add_argument("root", type=Path)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--materialize-symlinks", action="store_true",
+                        help="Copy verified internal file aliases on filesystems without symlinks")
     prepare(parser.parse_args())

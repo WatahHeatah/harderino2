@@ -5,6 +5,7 @@ param(
     [string] $Stage = 'All',
     [ValidateRange(1,128)]
     [int] $Jobs = 4,
+    [switch] $HarfBuzzVariant,
     [string] $OutputRoot,
     [string] $DependencyRoot,
     [string] $BuildDirectory
@@ -14,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
-$variant = 'master-hardened-submodules'
+$variant = if ($HarfBuzzVariant) { 'master-hardened-qt-dependencies' } else { 'master-hardened-submodules' }
 $packageName = $variant
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
@@ -42,7 +43,12 @@ function Invoke-Checked {
     }
 }
 
-$QtRoot = $qt
+$QtRoot = if ($HarfBuzzVariant) {
+    $hbPin = Import-PowerShellDataFile "$PSScriptRoot/HardenedHarfBuzz.psd1"
+    $hbName = "harfbuzz-$($hbPin.Version)"
+    $qtWork = Join-Path $hard "b/qt-$qtVersion-$hbName"
+    Join-Path $hard "qt-$qtVersion-harfbuzz-$($hbPin.Version)"
+} else { $qt }
 $qtBin = Join-Path $QtRoot 'bin'
 if (-not (Test-Path "$qtBin/windeployqt.exe")) {
     throw "Build the pinned hardened Qt $qtVersion first."

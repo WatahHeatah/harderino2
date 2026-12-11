@@ -5,6 +5,9 @@ $roots = [ordered]@{
     qtsvg = Join-Path $qtWork 'qtsvg'
     qtimageformats = Join-Path $qtWork 'qtimageformats'
 }
+if ($HarfBuzzVariant) {
+    $roots.harfbuzz = Join-Path $hard "b/$hbName"
+}
 $conanGraph = Get-Content -LiteralPath "$conanOutput/graph.json" -Raw | ConvertFrom-Json
 foreach ($package in $conanGraph.graph.nodes.PSObject.Properties.Value |
          Where-Object { $_.name -in 'hunspell','zlib' }) {

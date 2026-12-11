@@ -2,16 +2,14 @@
 
 ## Decision
 
-The hardened Qt 6.12.1 build from Stage 4 remains the Stage 5 build. The
-published Qt 6.12.1 source archives already include current stable releases
-for the image decoders, zlib, FreeType, and PCRE2 used here. HarfBuzz 15.2.0
-is newer than Qt's bundled 15.1.0 and improves malformed-font handling and
-shaping, but changing it through Qt's supported external-library option
-would add a separately pinned, built, and deployed native package and require
-rebuilding Qt and Chatterino. No identified advisory requires that change
-for the current Qt build. A later Qt maintenance release is the preferred
-route for that particular update. No Qt source or build configuration changed
-in Stage 5. [Qt configuration options](https://doc.qt.io/qt-6.12/configure-options.html), [HarfBuzz 15.2.0 release](https://github.com/harfbuzz/harfbuzz/releases/tag/15.2.0)
+The initial Stage 5 review retained Qt's bundled HarfBuzz 15.1.0 because
+the incremental benefit did not justify another Qt rebuild at that time.
+The subsequent, explicitly authorized extension builds official HarfBuzz
+15.2.0 as a hardened static library and selects Qt's supported
+`system-harfbuzz` feature. QtBase, QtSVG, Qt Image Formats, and Chatterino
+were rebuilt in separate directories. All other dependencies and their pins
+remain unchanged. The ordinary Conan, vcpkg, and default hardened builds
+continue to use their prior configurations. [Qt configuration options](https://doc.qt.io/qt-6.12/configure-options.html), [HarfBuzz 15.2.0 release](https://github.com/harfbuzz/harfbuzz/releases/tag/15.2.0)
 
 ## Built inventory
 
@@ -25,7 +23,7 @@ separate library version are Qt's own format handlers or algorithms.
 | libpng | 1.6.59 | QtBase static library in QtGui, PNG decoding and writing. The existing two-line MSVC `/sdl` patch is applied only to the working copy. |
 | libjpeg-turbo | 3.2.1 | QtBase static library used by deployed `qjpeg.dll`. |
 | FreeType | 2.15.0 | QtBase static library used by QtGui and font code. Its vendored gzip support is included. |
-| HarfBuzz | 15.1.0 | QtBase static library used by QtGui for text shaping. |
+| HarfBuzz | 15.2.0 external; Qt source bundles 15.1.0 | Hardened static library linked into Qt6Gui through `system-harfbuzz`. Qt's bundled HarfBuzz source is not compiled. |
 | PCRE2 | 10.49 | QtBase static library used by QtCore regular expressions. Its compiled JIT code is included. |
 | zlib | 1.4 | QtBase static library used by QtCore, QtGui, and bundled FreeType. The separate Conan zlib package is also 1.4. |
 | libwebp | 1.6.0 | Qt Image Formats static library used by deployed `qwebp.dll`. |
@@ -61,11 +59,10 @@ The latest confirmed stable versions reviewed were libpng 1.6.59,
 libjpeg-turbo 3.2.1, FreeType 2.15.0, PCRE2 10.49, zlib 1.4,
 libwebp 1.6.0, libtiff 4.7.2, TinyCBOR 7.1, MD4C 0.6.0, and SQLite
 3.54.1. Qt bundles those versions. HarfBuzz 15.2.0 is newer than its
-bundled 15.1.0. The release reports faster shaping and fixes for crashes,
-hangs, and high memory consumption with malformed fonts. An external
-HarfBuzz 15.2.0 recipe exists in Conan Center, but that alone does not
-establish identical Qt build features or justify changing the deployed
-dependency graph. [libpng releases](https://www.libpng.org/pub/png/libpng.html), [libjpeg-turbo releases](https://github.com/libjpeg-turbo/libjpeg-turbo/releases), [FreeType releases](https://freetype.org/), [HarfBuzz releases](https://github.com/harfbuzz/harfbuzz/releases), [WebP downloads](https://developers.google.com/speed/webp/docs/precompiled), [libtiff releases](https://libtiff.gitlab.io/libtiff/releases/index.html)
+bundled 15.1.0. The 15.2.0 release reports faster shaping and fixes for
+crashes, hangs, and high memory consumption with malformed fonts. We use
+the official upstream release source directly, without a Conan recipe or
+source modifications. [libpng releases](https://www.libpng.org/pub/png/libpng.html), [libjpeg-turbo releases](https://github.com/libjpeg-turbo/libjpeg-turbo/releases), [FreeType releases](https://freetype.org/), [HarfBuzz releases](https://github.com/harfbuzz/harfbuzz/releases), [WebP downloads](https://developers.google.com/speed/webp/docs/precompiled), [libtiff releases](https://libtiff.gitlab.io/libtiff/releases/index.html)
 
 Qt supports `-system-zlib`, `-system-libpng`, `-system-libjpeg`,
 `-system-freetype`, `-system-pcre`, and `-system-harfbuzz` for selected
@@ -88,33 +85,91 @@ Its manifest pins both unmodified input file hashes and patched output
 hashes and the preparation script applies it to a separate working tree.
 The historical Qt zlib patch is inactive. No patch was added or removed.
 
-## Reused verification
+The official HarfBuzz `15.2.0` release tarball is pinned at SHA-256
+`e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb`;
+the `15.2.0` tag resolves to
+`ed51d202cfd0c29372d3ee056eb0dc715688a410`. The source preparation
+script verifies the archive and all 4,201 materialized files before use.
+The archive's `CLAUDE.md` symlink to `AGENTS.md` is copied as a verified
+regular file on Windows; it is documentation, not compiled code. Pristine
+and working source trees are separate. HarfBuzz source is unmodified.
 
-Stage 4 used MSVC 19.52.37029, linker 14.52.37029, and Windows SDK
-10.0.28000.2957. Its Qt tests passed 10 QtBase, 2 Windows platform,
-5 QtSVG, and 5 Qt Image Formats cases. These include image reading and
-writing, animation, TIFF, WebP, SVG, regular expressions, SSL, and font
-metrics. The full Chatterino suite passed 795 of 795 tests with no skips,
-including all 12 TLS preference cases. EventSub Python passed 6 of 6.
-The portable application started and shut down, and its local TLS
-WebSocket check passed. Its standalone package has no missing DLL imports.
+The opt-in `-HarfBuzzVariant` uses MSVC 19.52.37029, linker 14.52.37029,
+Windows SDK 10.0.28000.2957, Ninja, `/MD /O2 /GS /sdl /guard:cf
+/guard:ehcont /Z7`, and the existing hardened image link flags. It
+disables optional FreeType, GLib, ICU, Cairo, Windows shapers, subset,
+raster, vector, GPU, and tools because Qt uses the core shaping library.
+Qt is configured with `INPUT_harfbuzz=system` and
+`FEATURE_system_harfbuzz=ON`. HarfBuzz is static in `Qt6Gui.dll`; no
+HarfBuzz DLL is deployed. Qt's feature cache and QtGui link command name
+the pinned library. Its compile database contains zero bundled HarfBuzz
+sources. The rebuilt QtGui binary contains the `15.2.0` version string
+and the standalone linked `hb_version_string()` probe reports `15.2.0`.
+QtGui SHA-256 is
+`03222BB0CE5B381C638B56C12B81C0EFB45EC3FC614D8B3BCC6A2DF99C264CA9`.
 
-The existing audit covered 34 deployed images, 5,645 native objects and
-archives, and 2,502 compiled commands. Chatterino and the 22 Qt images
-have CFG instrumentation, EH continuation metadata, CET compatibility,
-ASLR, high-entropy ASLR, and DEP. Windows reported active CFG and user
-shadow stacks. The embedded executable manifest contains one Segment
-Heap setting. OpenSSL retains its documented component-specific CFG and
-EHCONT exceptions. This stage reuses those exact binaries and therefore
-has the same image decoding, startup, memory, and deployment-size baseline.
-No new measurements or Stage 5 build were required by the unchanged
-dependency graph. The verified executable is at
-`dist/master-hardened-submodules/chatterino.exe`, SHA-256
-`61F6E4185EF380760DB90746D0D4C9F8784648B009F5E42AB08A9211A93BCD78`.
-Matching private symbols are at `symbols/master-hardened-submodules`.
+## Build and verification
 
-The Stage 4 Qt and application test logs are under
-`logs/msvc-14.52/qt-6.12.1/` and
-`build/submodules-stage/logs/master-hardened-submodules/`. No claim is
-made about malicious-image exploit reproduction, every possible font,
-physical display rendering, or a full vcpkg GUI compilation in Stage 5.
+The rebuilt Qt tests passed 11 QtBase, 6 native Windows font/platform,
+5 QtSVG, and 5 Qt Image Formats cases. Font, font-engine, database, and
+complex-text tests require the native Windows platform plugin; an initial
+offscreen run failed, and all four passed when rerun with `QT_QPA_PLATFORM=windows`.
+The selected tests cover Unicode, font metrics, image decoding and
+animation, TIFF, WebP, SVG, regular expressions, and network/SSL behavior.
+A production-library probe shaped Latin, Arabic, Devanagari, Japanese,
+and emoji text and handled a malformed font without a crash.
+
+HarfBuzz's upstream Meson 1.12.1 suite passed 20/20 tests in a separate,
+standard upstream Release test build, including API, malformed-input fuzzing, and
+threaded-shaping cases. That test-only build does not replace the shipped
+hardened CMake library. An attempt to compile the Meson test build with
+`/sdl` failed because unmodified source calls CRT functions including
+`fopen`, `strcpy`, and `mbstowcs`. The production CMake build succeeded
+with `/sdl`. HarfBuzz's own CMake files define `_CRT_SECURE_NO_WARNINGS`
+and disable two conversion warnings on MSVC; our scripts add no suppression,
+but these upstream defaults limit those diagnostics. No source patch or new
+mitigation exception was introduced. Qt's source-linked shaping tests and
+the standalone probe passed against the shipped hardened library.
+
+The complete Chatterino suite passed 795/795, including all 12 TLS
+preference cases. EventSub Python passed 6/6. The isolated portable
+application started and shut down, and its local secure WebSocket echo
+passed. A Windows-only PATH import audit found zero missing DLLs; runtime
+module checks confirmed packaged Qt 6.12.1 and OpenSSL 3.5.10.
+
+The audit covered 34 deployed images, 5,660 native objects and archives,
+and 2,514 built compiler commands, including 72 HarfBuzz objects with
+CFG function IDs and guarded-call/stack-cookie references where applicable.
+QtGui has CFG instrumentation, EH continuation metadata, CET compatibility,
+ASLR, high-entropy ASLR, and DEP. Windows reports active process CFG and
+user shadow stacks. The embedded executable manifest has exactly one
+Microsoft 2020 `SegmentHeap` entry. OpenSSL retains its established CFG
+and EHCONT exceptions; no new exception was introduced.
+
+The verified executable is
+`dist/master-hardened-qt-dependencies/chatterino.exe`, SHA-256
+`A53A7417E233DEF63E6107926692E9900E6F2FA779BED2832AF7CEED050A2F44`.
+Private symbols are under `symbols/master-hardened-qt-dependencies`.
+Logs are under `logs/master-hardened-qt-dependencies/` and
+`logs/msvc-14.52/qt-6.12.1-harfbuzz-15.2.0/`.
+
+Five paired portable startup measurements, excluding the first cold-cache
+sample, gave median time to window of about 123 ms for both Stage 4 and
+this build. Four warm text-rendering runs of 500 multilingual draws took
+median 92 ms and 93 ms respectively, with identical pixel checksums.
+At three seconds, median working set was about 69 MB versus 73 MB and
+private memory about 28 MB versus 33 MB. Memory varied across runs, so
+this small sample does not establish a precise allocator cost. Package
+size changed from 72.49 MB to 72.50 MB. No material text-rendering or
+startup regression was observed. These controlled probes do not cover
+every font or physical display configuration.
+
+For a fresh clone, run the regular hardened tool initialization and
+unchanged dependency build described in `tools/windows-hardened/README.md`,
+then run `Build-HardenedDependencies.ps1 -Stage Qt -HarfBuzzVariant`,
+`Build-HardenedDependencies.ps1 -Stage QtTest -HarfBuzzVariant`, and
+`Build-Chatterino.ps1 -Stage All -HarfBuzzVariant`. Use the same
+`-OutputRoot` and `-DependencyRoot` throughout. The static library
+requires maintaining this external pin and rebuilding Qt on future
+HarfBuzz or toolchain updates. Ordinary Qt SDK and vcpkg builds remain
+unaffected.
