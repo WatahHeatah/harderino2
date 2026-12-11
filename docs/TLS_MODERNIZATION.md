@@ -49,10 +49,10 @@ enabled.
 
 ## Cipher preference
 
-| AES instructions available to the process | TLS 1.3 preference |
-| --- | --- |
-| Available or unknown | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 |
-| Unavailable | ChaCha20-Poly1305, AES-256-GCM, AES-128-GCM |
+| AES instructions available to the process | TLS 1.3 preference                          |
+| ----------------------------------------- | ------------------------------------------- |
+| Available or unknown                      | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 |
+| Unavailable                               | ChaCha20-Poly1305, AES-256-GCM, AES-128-GCM |
 
 For TLS 1.2 and earlier, apply the same order to enabled ECDHE AEAD suites.
 The ordering preserves the enabled cipher set and the relative order of all

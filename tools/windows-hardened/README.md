@@ -91,16 +91,16 @@ See the [toolchain modernization record](../../docs/TOOLCHAIN_MODERNIZATION.md).
 
 ## Dependency pins
 
-| Component | Version and configuration |
-| --- | --- |
-| Compiler | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37032, linker and PDB tools 14.52.37032, SDK 10.0.28000.2957, CMake 4.3.1-msvc1 and Ninja 1.13.2. |
-| Qt | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime. |
-| Optional external HarfBuzz | 15.2.0, official source SHA-256 pinned in `HardenedHarfBuzz.psd1`, static `/MD` Release build with no optional bindings, tools, or extra libraries. |
-| OpenSSL | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
-| Conan | 2.28.1. Boost 1.92.0 headers, zlib 1.4 and Hunspell 1.7.6 static libraries from locked recipes in the hardened cache. The hardened application enables spellchecking. |
-| Plugin runtime | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../docs/LUA_MODERNIZATION.md). |
-| OpenSSL build tools | Strawberry Perl 5.32.1.1, NASM 2.16.01, and the 14.52 toolset's NMake. |
-| Test tools | Python 3.12.10, libclang runtime 21.1.8, pytest 9.0.3, httpbox 0.2.1, PubSub test server 1.0.12. |
+| Component                  | Version and configuration                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Compiler                   | MSVC 14.52 LTS, x64 Release, dynamic CRT. Compiler 19.52.37032, linker and PDB tools 14.52.37032, SDK 10.0.28000.2957, CMake 4.3.1-msvc1 and Ninja 1.13.2.                                                         |
+| Qt                         | 6.12.1 LTS qtbase, qtsvg and qtimageformats, built from verified source. Qt's OpenSSL backend uses the hardened 3.5.10 headers and loads the packaged shared runtime.                                              |
+| Optional external HarfBuzz | 15.2.0, official source SHA-256 pinned in `HardenedHarfBuzz.psd1`, static `/MD` Release build with no optional bindings, tools, or extra libraries.                                                                |
+| OpenSSL                    | 3.5.10 LTS, original source, VC-WIN64A shared Release with zlib, default optimized assembly and hardware dispatch. OpenSSL source builds also enable the FIPS provider. This build makes no FIPS validation claim. |
+| Conan                      | 2.28.1. Boost 1.92.0 headers, zlib 1.4 and Hunspell 1.7.6 static libraries from locked recipes in the hardened cache. The hardened application enables spellchecking.                                              |
+| Plugin runtime             | Lua 5.4.9 and sol2 v3.5.0 from the pinned submodules. See the [Lua modernization record](../../docs/LUA_MODERNIZATION.md).                                                                                         |
+| OpenSSL build tools        | Strawberry Perl 5.32.1.1, NASM 2.16.01, and the 14.52 toolset's NMake.                                                                                                                                             |
+| Test tools                 | Python 3.12.10, libclang runtime 21.1.8, pytest 9.0.3, httpbox 0.2.1, PubSub test server 1.0.12.                                                                                                                   |
 
 The archive checksums, OpenSSL signing fingerprint and Conan recipe revisions
 are in the source initialization script, OpenSSL pin file and Conan lock.
@@ -180,23 +180,23 @@ different scopes. For example, the application package does not need
 Qt's SQLite driver. Qt 6.12.1 is still supported on Windows x64/MSVC 2022.
 [Qt Windows support](https://doc.qt.io/qt-6.12/windows.html)
 
-| Bundled component | Qt 6.8.3 | Qt 6.12.1 |
-| --- | --- | --- |
-| zlib | 1.3.1 | 1.4 |
-| PCRE2 and SLJIT | 10.45 | 10.49 |
-| FreeType | 2.13.3 | 2.15.0 |
-| HarfBuzz | 10.4.0 | 15.1.0 |
-| libpng | 1.6.47 | 1.6.59 |
-| libjpeg-turbo | 3.1.0 | 3.2.1 |
-| libwebp | 1.5.0 | 1.6.0 |
-| libtiff | 4.7.0 | 4.7.2 |
-| MD4C | 0.5.2 | 0.6.0 |
-| TinyCBOR | 0.6.1 | 7.1 |
-| DoubleConversion | 3.3.0 | 3.4.0 |
-| SQLite | 3.49.1 | 3.54.1 |
-| D3D12 Memory Allocator | revision f128d39 | 3.1.0 |
-| Vulkan Memory Allocator | 3.0.1 | 3.3.0 |
-| Emoji Segmenter | absent | 0.4.0 |
+| Bundled component       | Qt 6.8.3         | Qt 6.12.1 |
+| ----------------------- | ---------------- | --------- |
+| zlib                    | 1.3.1            | 1.4       |
+| PCRE2 and SLJIT         | 10.45            | 10.49     |
+| FreeType                | 2.13.3           | 2.15.0    |
+| HarfBuzz                | 10.4.0           | 15.1.0    |
+| libpng                  | 1.6.47           | 1.6.59    |
+| libjpeg-turbo           | 3.1.0            | 3.2.1     |
+| libwebp                 | 1.5.0            | 1.6.0     |
+| libtiff                 | 4.7.0            | 4.7.2     |
+| MD4C                    | 0.5.2            | 0.6.0     |
+| TinyCBOR                | 0.6.1            | 7.1       |
+| DoubleConversion        | 3.3.0            | 3.4.0     |
+| SQLite                  | 3.49.1           | 3.54.1    |
+| D3D12 Memory Allocator  | revision f128d39 | 3.1.0     |
+| Vulkan Memory Allocator | 3.0.1            | 3.3.0     |
+| Emoji Segmenter         | absent           | 0.4.0     |
 
 Pixman, the BLAKE2 reference revision and the DejaVu fonts retain their
 reported versions. The new Wayland protocol sources in QtBase are
@@ -277,15 +277,15 @@ application copies. Medians are below; shorter times and smaller memory
 values are better. Text and image timing uses a fixed local Qt workload
 at 1.25 scaling, including PNG, JPEG, WebP, SVG, TIFF, and GIF frames.
 
-| Metric | Qt 6.8.3 | Qt 6.12.1 | Change |
-| --- | ---: | ---: | ---: |
-| Window startup | 371 ms | 395 ms | +6.3% |
-| Idle working set | 73.77 MiB | 74.63 MiB | +1.2% |
-| Idle private memory | 33.48 MiB | 33.55 MiB | +0.2% |
-| Text layout/render workload | 247.16 ms | 251.93 ms | +1.9% |
-| Image decode workload | 25.69 ms | 27.07 ms | +5.3% |
-| GIF animation workload | 59.49 ms | 59.20 ms | -0.5% |
-| Packaged deployment | 66.18 MiB | 71.79 MiB | +8.5% |
+| Metric                      |  Qt 6.8.3 | Qt 6.12.1 | Change |
+| --------------------------- | --------: | --------: | -----: |
+| Window startup              |    371 ms |    395 ms |  +6.3% |
+| Idle working set            | 73.77 MiB | 74.63 MiB |  +1.2% |
+| Idle private memory         | 33.48 MiB | 33.55 MiB |  +0.2% |
+| Text layout/render workload | 247.16 ms | 251.93 ms |  +1.9% |
+| Image decode workload       |  25.69 ms |  27.07 ms |  +5.3% |
+| GIF animation workload      |  59.49 ms |  59.20 ms |  -0.5% |
+| Packaged deployment         | 66.18 MiB | 71.79 MiB |  +8.5% |
 
 Idle CPU was below 1% of one core in both versions at this sampling
 resolution (0.87% versus 0.00% medians); the apparent relative difference

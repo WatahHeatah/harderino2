@@ -10,11 +10,11 @@ from both `mt.exe` and `rc.exe`. The SDK registration reports
 
 ## Versions and provenance
 
-| Dependency | Hardened Stage 1 → Stage 2 | vcpkg Stage 1 → Stage 2 |
-| --- | --- | --- |
-| Boost | 1.86.0 → **1.92.0**, header-only package | 1.88.0 → **1.92.0** |
-| Hunspell | 1.7.2 → **1.7.6**, static library with the dynamic Release CRT | 1.7.2#1 → **1.7.5** |
-| Standalone zlib | **1.4**, existing hardened archive reused | 1.3.1 → **1.4** |
+| Dependency      | Hardened Stage 1 → Stage 2                                     | vcpkg Stage 1 → Stage 2 |
+| --------------- | -------------------------------------------------------------- | ----------------------- |
+| Boost           | 1.86.0 → **1.92.0**, header-only package                       | 1.88.0 → **1.92.0**     |
+| Hunspell        | 1.7.2 → **1.7.6**, static library with the dynamic Release CRT | 1.7.2#1 → **1.7.5**     |
+| Standalone zlib | **1.4**, existing hardened archive reused                      | 1.3.1 → **1.4**         |
 
 Boost 1.92.0 was the latest official stable release at verification. The
 release calendar listed 1.93.0, but the official downloads and stable tag

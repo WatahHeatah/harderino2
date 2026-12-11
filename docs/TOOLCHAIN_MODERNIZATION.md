@@ -6,15 +6,15 @@ submodule pins are held constant so the two builds can be compared.
 
 ## Inventory and tool selection
 
-| Tool | Unified baseline | Stage 1 |
-| --- | --- | --- |
-| MSVC compiler | 19.44.35230, v143 / 14.44.35207 | 19.52.37029, 14.52 LTS / 14.52.37025 |
-| MSVC linker | 14.44.35230 | 14.52.37029 |
-| Windows SDK | 10.0.28000.0 | 10.0.28000.0 |
-| Visual Studio CMake and Ninja | 4.3.1-msvc1 and 1.13.2 | Same |
-| Conan and Python | 2.28.1 and 3.12.10 | Same |
-| OpenSSL build tools | NASM 2.16.01, Strawberry Perl 5.32.1.1, Jom 1.1.7 or NMake | Same NASM and Perl, serial NMake from MSVC 14.52 |
-| Visual Studio bundled vcpkg | 2026-09-26, revision 51bf87ca6e9bf3e622d84ff323bd202ab1ca0c0b | Available for ordinary builds. The hardened build uses Conan. |
+| Tool                          | Unified baseline                                              | Stage 1                                                       |
+| ----------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
+| MSVC compiler                 | 19.44.35230, v143 / 14.44.35207                               | 19.52.37029, 14.52 LTS / 14.52.37025                          |
+| MSVC linker                   | 14.44.35230                                                   | 14.52.37029                                                   |
+| Windows SDK                   | 10.0.28000.0                                                  | 10.0.28000.0                                                  |
+| Visual Studio CMake and Ninja | 4.3.1-msvc1 and 1.13.2                                        | Same                                                          |
+| Conan and Python              | 2.28.1 and 3.12.10                                            | Same                                                          |
+| OpenSSL build tools           | NASM 2.16.01, Strawberry Perl 5.32.1.1, Jom 1.1.7 or NMake    | Same NASM and Perl, serial NMake from MSVC 14.52              |
+| Visual Studio bundled vcpkg   | 2026-09-26, revision 51bf87ca6e9bf3e622d84ff323bd202ab1ca0c0b | Available for ordinary builds. The hardened build uses Conan. |
 
 Microsoft documents 14.52 as LTS and available through the Visual Studio
 2026 Stable and 18.11 LTSC channels. In Visual Studio Installer, choose the
@@ -71,17 +71,17 @@ The CMake compiler records, OpenSSL compiler banners, and deployed
 native image headers confirmed MSVC 19.52 and the 14.52 linker. The
 results report is a separate documentation commit.
 
-| Check | Result |
-| --- | --- |
-| Chatterino CTest | 793 passed, including all 12 TLS preference cases, with zero CTest skips |
-| EventSub Python | 6 passed with Python 3.12.10 and libclang 21.1.8 |
-| Qt regressions | 22 CTest targets passed: 10 QtBase, 2 native Windows, 5 Qt SVG, 5 Image Formats |
-| OpenSSL upstream | PASS. The harness reported 349 recipe files and 4,698 TAP tests. There were 26 recipe-level skips for platform, locale, optional features, or external suites. |
-| Conan native checks | Rebuilt zlib and Hunspell fixtures passed |
-| Ordinary Conan/CMake | Resolved and configured separately with the Qt SDK, then compiled `chatterino-lib-version` |
-| Packaged networking | Loopback HTTPS passed on TLS 1.2 and 1.3 with Qt reporting OpenSSL 3.5.10 at compile time and runtime. Portable secure WebSocket echo passed. |
-| Portable runtime | Started under a Windows-only PATH and shut down with exit code 0. Every packaged DLL import resolved. |
-| Segment Heap | Exactly one embedded `heapType` set to `SegmentHeap` in the Microsoft 2020 WindowsSettings namespace |
+| Check                | Result                                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chatterino CTest     | 793 passed, including all 12 TLS preference cases, with zero CTest skips                                                                                       |
+| EventSub Python      | 6 passed with Python 3.12.10 and libclang 21.1.8                                                                                                               |
+| Qt regressions       | 22 CTest targets passed: 10 QtBase, 2 native Windows, 5 Qt SVG, 5 Image Formats                                                                                |
+| OpenSSL upstream     | PASS. The harness reported 349 recipe files and 4,698 TAP tests. There were 26 recipe-level skips for platform, locale, optional features, or external suites. |
+| Conan native checks  | Rebuilt zlib and Hunspell fixtures passed                                                                                                                      |
+| Ordinary Conan/CMake | Resolved and configured separately with the Qt SDK, then compiled `chatterino-lib-version`                                                                     |
+| Packaged networking  | Loopback HTTPS passed on TLS 1.2 and 1.3 with Qt reporting OpenSSL 3.5.10 at compile time and runtime. Portable secure WebSocket echo passed.                  |
+| Portable runtime     | Started under a Windows-only PATH and shut down with exit code 0. Every packaged DLL import resolved.                                                          |
+| Segment Heap         | Exactly one embedded `heapType` set to `SegmentHeap` in the Microsoft 2020 WindowsSettings namespace                                                           |
 
 The audits covered 2,501 built compiler commands and 5,644 COFF objects
 and archives. The OpenSSL audit identified 114 native NASM x64 invocations.
@@ -104,14 +104,14 @@ versions, empty portable profiles, and Windows-only PATH. Memory was
 sampled 500 ms after the first window. OpenSSL throughput used a common
 processor affinity, 16 KiB buffers, and two seconds per algorithm.
 
-| Median | MSVC 14.44 | MSVC 14.52 | Change |
-| --- | ---: | ---: | ---: |
-| First window | 497.16 ms | 433.70 ms | -12.76% |
-| Working set | 76.61 MiB | 76.76 MiB | +0.20% |
-| Private memory | 40.33 MiB | 40.48 MiB | +0.37% |
-| AES-128-GCM | 26,640.70 MiB/s | 26,910.99 MiB/s | +1.01% |
-| ChaCha20-Poly1305 | 6,331.41 MiB/s | 6,322.89 MiB/s | -0.13% |
-| SHA-256 | 2,522.06 MiB/s | 2,530.52 MiB/s | +0.34% |
+| Median            |      MSVC 14.44 |      MSVC 14.52 |  Change |
+| ----------------- | --------------: | --------------: | ------: |
+| First window      |       497.16 ms |       433.70 ms | -12.76% |
+| Working set       |       76.61 MiB |       76.76 MiB |  +0.20% |
+| Private memory    |       40.33 MiB |       40.48 MiB |  +0.37% |
+| AES-128-GCM       | 26,640.70 MiB/s | 26,910.99 MiB/s |  +1.01% |
+| ChaCha20-Poly1305 |  6,331.41 MiB/s |  6,322.89 MiB/s |  -0.13% |
+| SHA-256           |  2,522.06 MiB/s |  2,530.52 MiB/s |  +0.34% |
 
 The new build showed a shorter time to first window in this sample.
 Memory and cryptographic throughput differed little. These measurements
@@ -133,15 +133,15 @@ Stage 6 starts from Stage 5 commit
 b7060218a53433d42aef1ced2d48ba94f061bf09 on build/msvc-servicing.
 The Stage 1 record above describes the earlier 37029 build.
 
-| Component | Serviced baseline |
-| --- | --- |
-| Visual Studio | 2026 Community Stable 18.13.0, build 18.13.12503.80 |
-| MSVC x64 | MSVC 14.52 LTS. Driver and C/C++ frontend and optimizer binaries 19.52.37032.0. The directory remains 14.52.37025. |
-| Native tools | linker, librarian, NMake, MASM, dumpbin and PDB tools 14.52.37032.0 |
-| Windows SDK | directory 10.0.28000.0, serviced binaries 10.0.28000.2957. Confirmed from rc, mt, MIDL and SignTool. |
-| STL and VC runtime | MSVC STL revision macro 202609L. The 14.52.37029 CRT headers and x64 library payload hashes are identical across the two VS catalogs. The installed official redistributable is also 14.52.37029.0. |
-| Build utilities | CMake 4.3.1-msvc1, Ninja 1.13.2, MSBuild 18.13.1.56102, Conan 2.28.1, Python 3.12.10, Strawberry Perl 5.32.1.1, NASM 2.16.01. Bundled vcpkg 2026-09-26 at 51bf87ca6e9bf3e622d84ff323bd202ab1ca0c0b. |
-| Application dependencies | Qt 6.12.1 LTS with external static HarfBuzz 15.2.0, OpenSSL 3.5.10 LTS, Boost 1.92.0 headers, Hunspell 1.7.6, zlib 1.4, Lua 5.4.9 and sol2 3.5.0. Other pins and patches are exactly Stage 5. |
+| Component                | Serviced baseline                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Visual Studio            | 2026 Community Stable 18.13.0, build 18.13.12503.80                                                                                                                                                 |
+| MSVC x64                 | MSVC 14.52 LTS. Driver and C/C++ frontend and optimizer binaries 19.52.37032.0. The directory remains 14.52.37025.                                                                                  |
+| Native tools             | linker, librarian, NMake, MASM, dumpbin and PDB tools 14.52.37032.0                                                                                                                                 |
+| Windows SDK              | directory 10.0.28000.0, serviced binaries 10.0.28000.2957. Confirmed from rc, mt, MIDL and SignTool.                                                                                                |
+| STL and VC runtime       | MSVC STL revision macro 202609L. The 14.52.37029 CRT headers and x64 library payload hashes are identical across the two VS catalogs. The installed official redistributable is also 14.52.37029.0. |
+| Build utilities          | CMake 4.3.1-msvc1, Ninja 1.13.2, MSBuild 18.13.1.56102, Conan 2.28.1, Python 3.12.10, Strawberry Perl 5.32.1.1, NASM 2.16.01. Bundled vcpkg 2026-09-26 at 51bf87ca6e9bf3e622d84ff323bd202ab1ca0c0b. |
+| Application dependencies | Qt 6.12.1 LTS with external static HarfBuzz 15.2.0, OpenSSL 3.5.10 LTS, Boost 1.92.0 headers, Hunspell 1.7.6, zlib 1.4, Lua 5.4.9 and sol2 3.5.0. Other pins and patches are exactly Stage 5.       |
 
 The hardened scripts validate executable versions and isolate native build
 outputs and the Conan cache under deps/hardened-msvc-14.52.37032.
@@ -179,14 +179,14 @@ Microsoft.VC145.CRT directory under the Visual Studio redistributable
 root. Windows validated every Authenticode signature. Each subject
 identifies Microsoft Corporation. Source and packaged hashes match.
 
-| DLL | File version | SHA-256 |
-| --- | --- | --- |
-| msvcp140_1.dll | 14.52.37029.0 | 60367C9755D36CDC1ED5A79614F8B25AF8172C78463C25085B5C2F6156499481 |
-| msvcp140_2.dll | 14.52.37029.0 | 654C7C94CB6440B1E86E54CD1D1375A5CFF1F482A0DDCA992B975B859C096087 |
+| DLL                      | File version  | SHA-256                                                          |
+| ------------------------ | ------------- | ---------------------------------------------------------------- |
+| msvcp140_1.dll           | 14.52.37029.0 | 60367C9755D36CDC1ED5A79614F8B25AF8172C78463C25085B5C2F6156499481 |
+| msvcp140_2.dll           | 14.52.37029.0 | 654C7C94CB6440B1E86E54CD1D1375A5CFF1F482A0DDCA992B975B859C096087 |
 | msvcp140_atomic_wait.dll | 14.52.37029.0 | D2F5F12A0D5BCF5E9C2CD93DF34EEFB9689190A9AD90F2F12C1C915D0DD8BEBF |
-| msvcp140.dll | 14.52.37029.0 | A9318F94DBC12527EC3A9E834BAB885AC1224D4613308506E4925156E9756CF1 |
-| vcruntime140_1.dll | 14.52.37029.0 | 1767462B9B67E36B95B13B37DB96ABB4EAC288BC0653054C7A840EFFDC283775 |
-| vcruntime140.dll | 14.52.37029.0 | 82D5DC084DF1518D65731A79A9B85BC57AAED5C7BA32DEEDC52684C03E74E107 |
+| msvcp140.dll             | 14.52.37029.0 | A9318F94DBC12527EC3A9E834BAB885AC1224D4613308506E4925156E9756CF1 |
+| vcruntime140_1.dll       | 14.52.37029.0 | 1767462B9B67E36B95B13B37DB96ABB4EAC288BC0653054C7A840EFFDC283775 |
+| vcruntime140.dll         | 14.52.37029.0 | 82D5DC084DF1518D65731A79A9B85BC57AAED5C7BA32DEEDC52684C03E74E107 |
 
 A clean Windows VM or Windows Sandbox was unavailable. The smoke and
 HTTPS tests use temporary portable profiles and a Windows-only PATH.
@@ -224,18 +224,18 @@ database contains zero bundled HarfBuzz inputs. No HarfBuzz DLL was
 deployed. A probe linked to the exact hardened library reported 15.2.0
 and handled multilingual input, emoji, and a malformed font.
 
-| Verification | Candidate result |
-| --- | --- |
-| Harderino CTest | 795/795, including 29 Lua plugin cases and 12 TLS preference cases. Zero CTest skips. |
-| EventSub Python | 6/6 |
-| OpenSSL upstream | PASS, 349 recipe files and 4,698 TAP tests. There were 26 expected recipe skips for platform, locale, optional features or external suites. |
-| Conan native checks | zlib 1.4 upstream round trips and dictionary tests passed. Hunspell checked 85 words with no failures and passed five additional regression fixtures. |
-| Qt regressions | 27/27 across QtBase, native Windows font and shaping tests, Qt SVG and Qt Image Formats |
-| HarfBuzz upstream | 20/20 in a separate upstream Release Meson test build. The production CMake library retains SDL and was independently linked into the shaping probe. Meson generated headers in its source tree. That copy was moved aside and the production sources were restored and verified before the Qt build. |
-| HTTPS and WSS | Packaged Qt reported OpenSSL 3.5.10 at build time and runtime, passed local HTTPS on TLS 1.2 and 1.3, and the deployed application passed its secure WebSocket echo. |
-| Standalone startup and shutdown | Passed on the host with Windows-only PATH. DLL audit found no missing imports. Hash checks found the six expected app-local VC runtime DLLs and the packaged OpenSSL libraries in the running process. |
-| Segment Heap | One embedded heapType element in the Microsoft 2020 WindowsSettings namespace, set to SegmentHeap. |
-| Mitigations | Compiler, COFF and PE audits passed. Windows process CFG and user shadow stacks were active in compatibility mode. |
+| Verification                    | Candidate result                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Harderino CTest                 | 795/795, including 29 Lua plugin cases and 12 TLS preference cases. Zero CTest skips.                                                                                                                                                                                                                 |
+| EventSub Python                 | 6/6                                                                                                                                                                                                                                                                                                   |
+| OpenSSL upstream                | PASS, 349 recipe files and 4,698 TAP tests. There were 26 expected recipe skips for platform, locale, optional features or external suites.                                                                                                                                                           |
+| Conan native checks             | zlib 1.4 upstream round trips and dictionary tests passed. Hunspell checked 85 words with no failures and passed five additional regression fixtures.                                                                                                                                                 |
+| Qt regressions                  | 27/27 across QtBase, native Windows font and shaping tests, Qt SVG and Qt Image Formats                                                                                                                                                                                                               |
+| HarfBuzz upstream               | 20/20 in a separate upstream Release Meson test build. The production CMake library retains SDL and was independently linked into the shaping probe. Meson generated headers in its source tree. That copy was moved aside and the production sources were restored and verified before the Qt build. |
+| HTTPS and WSS                   | Packaged Qt reported OpenSSL 3.5.10 at build time and runtime, passed local HTTPS on TLS 1.2 and 1.3, and the deployed application passed its secure WebSocket echo.                                                                                                                                  |
+| Standalone startup and shutdown | Passed on the host with Windows-only PATH. DLL audit found no missing imports. Hash checks found the six expected app-local VC runtime DLLs and the packaged OpenSSL libraries in the running process.                                                                                                |
+| Segment Heap                    | One embedded heapType element in the Microsoft 2020 WindowsSettings namespace, set to SegmentHeap.                                                                                                                                                                                                    |
+| Mitigations                     | Compiler, COFF and PE audits passed. Windows process CFG and user shadow stacks were active in compatibility mode.                                                                                                                                                                                    |
 
 The audits covered 34 deployed images, 5,660 COFF objects or archives,
 and 2,514 built compiler commands. Chatterino has 12,477 CFG function
@@ -261,15 +261,15 @@ The Qt workload used the same executable for both packages and drew
 500 lines of multilingual text and emoji. The sampled pixel checksum
 matched across all runs.
 
-| Median | Stage 5 | Serviced candidate |
-| --- | ---: | ---: |
-| Time to first window | 435.68 ms | 475.84 ms |
-| Working set | 76.61 MiB | 76.63 MiB |
-| Private memory | 40.54 MiB | 40.48 MiB |
-| 500 Qt text draws | 79 ms | 79 ms |
-| AES-256-GCM | 23,649.51 MiB/s | 23,546.84 MiB/s |
-| ChaCha20-Poly1305 | 6,302.13 MiB/s | 6,316.27 MiB/s |
-| SHA-256 | 2,533.99 MiB/s | 2,534.12 MiB/s |
+| Median               |         Stage 5 | Serviced candidate |
+| -------------------- | --------------: | -----------------: |
+| Time to first window |       435.68 ms |          475.84 ms |
+| Working set          |       76.61 MiB |          76.63 MiB |
+| Private memory       |       40.54 MiB |          40.48 MiB |
+| 500 Qt text draws    |           79 ms |              79 ms |
+| AES-256-GCM          | 23,649.51 MiB/s |    23,546.84 MiB/s |
+| ChaCha20-Poly1305    |  6,302.13 MiB/s |     6,316.27 MiB/s |
+| SHA-256              |  2,533.99 MiB/s |     2,534.12 MiB/s |
 
 Time to first window was about 40 ms longer in this sample. The median
 paired increase was 8.34%. Text drawing, resident and private memory,

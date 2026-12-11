@@ -3,10 +3,10 @@
 Stage 3 starts at `2f557782d109eda7464b2b29bec660fbc458a2fa` on
 `build/dependencies`. Only the bundled Lua and sol2 pins changed.
 
-| Component | Stage 2 | Stage 3 |
-| --- | --- | --- |
-| Lua | 5.4.7, `1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3` | 5.4.9, `312b9efaa1061c2c4cad08554dbc1351c3270eef` |
-| sol2 | 3.2.3 development revision, `2b0d2fe8ba0074e16b499940c4f3126b9c7d3471` | Official `v3.5.0` source tag, commit `9190880c593dfb018ccf5cc9729ab87739709862` |
+| Component | Stage 2                                                                | Stage 3                                                                         |
+| --------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Lua       | 5.4.7, `1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3`                      | 5.4.9, `312b9efaa1061c2c4cad08554dbc1351c3270eef`                               |
+| sol2      | 3.2.3 development revision, `2b0d2fe8ba0074e16b499940c4f3126b9c7d3471` | Official `v3.5.0` source tag, commit `9190880c593dfb018ccf5cc9729ab87739709862` |
 
 ## Compatibility and provenance
 
@@ -104,8 +104,8 @@ The development workspace contains
 under `symbols/master-hardened-lua/`. The application was built from clean
 commit `cd300c947a95f8f82c028a878806f039c8a056ee`.
 
-| File | SHA-256 |
-| --- | --- |
+| File             | SHA-256                                                            |
+| ---------------- | ------------------------------------------------------------------ |
 | `chatterino.exe` | `112e9e28736634ff36646fdc5e51f72cabbe63639bfa9a8f4b2ee26186b0c5c3` |
 | `chatterino.pdb` | `73e129998a72422ea80b96eff374efb78ee73ed5192b515eaa924409af3256a7` |
 

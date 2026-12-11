@@ -18,27 +18,27 @@ Stage 4 compiler-command audit, Qt feature cache, and deployed plugin list
 establish which sources reached this Windows x64 package. Entries without a
 separate library version are Qt's own format handlers or algorithms.
 
-| Component | Bundled version or revision | Build and use |
-| --- | --- | --- |
-| libpng | 1.6.59 | QtBase static library in QtGui, PNG decoding and writing. The existing two-line MSVC `/sdl` patch is applied only to the working copy. |
-| libjpeg-turbo | 3.2.1 | QtBase static library used by deployed `qjpeg.dll`. |
-| FreeType | 2.15.0 | QtBase static library used by QtGui and font code. Its vendored gzip support is included. |
-| HarfBuzz | 15.2.0 external; Qt source bundles 15.1.0 | Hardened static library linked into Qt6Gui through `system-harfbuzz`. Qt's bundled HarfBuzz source is not compiled. |
-| PCRE2 | 10.49 | QtBase static library used by QtCore regular expressions. Its compiled JIT code is included. |
-| zlib | 1.4 | QtBase static library used by QtCore, QtGui, and bundled FreeType. The separate Conan zlib package is also 1.4. |
-| libwebp | 1.6.0 | Qt Image Formats static library used by deployed `qwebp.dll`. |
-| libtiff | 4.7.2 | Qt Image Formats static library used by deployed `qtiff.dll`. TIFF command-line tools are absent. |
-| double-conversion | 3.4.0 | QtBase code in QtCore numeric conversion. |
-| MD4C | 0.6.0 | QtBase code in QtGui Markdown text handling. |
-| SQLite | 3.54.1 | QtBase bundled source compiled for Qt tooling. No QtSql runtime or SQLite plugin is deployed. |
-| Public Suffix List | 2026-05-14 data, libpsl revision `664f3dc85259ec65e30248a61fa1c45b7b0e4c3f` | QtNetwork cookie-domain data. |
-| TinyCBOR | 7.1 | QtCore CBOR reader and writer implementation. |
-| Emoji Segmenter | 0.4.0 | QtGui Unicode emoji segmentation. |
-| BLAKE2 | `ed1974ea83433eba7b2d95c5dcd9ac33cb847913` | QtCore cryptographic hash implementation. |
-| SHA-1, SHA-3, MD4, MD5, SipHash | Qt 6.12.1 source | QtCore hashing and hash-table implementation. These algorithms have distinct application uses and are not substituted here. |
-| D3D12 Memory Allocator | v3.1.0 | QtGui Windows graphics resource management. |
-| GIF, ICO, ICNS, TGA, WBMP | Qt 6.12.1 source | Qt format handlers and their deployed plugins. GIF is Qt's own decoder. |
-| SVG | QtSVG 6.12.1 source | Deployed SVG image and icon plugins. |
+| Component                       | Bundled version or revision                                                 | Build and use                                                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| libpng                          | 1.6.59                                                                      | QtBase static library in QtGui, PNG decoding and writing. The existing two-line MSVC `/sdl` patch is applied only to the working copy. |
+| libjpeg-turbo                   | 3.2.1                                                                       | QtBase static library used by deployed `qjpeg.dll`.                                                                                    |
+| FreeType                        | 2.15.0                                                                      | QtBase static library used by QtGui and font code. Its vendored gzip support is included.                                              |
+| HarfBuzz                        | 15.2.0 external; Qt source bundles 15.1.0                                   | Hardened static library linked into Qt6Gui through `system-harfbuzz`. Qt's bundled HarfBuzz source is not compiled.                    |
+| PCRE2                           | 10.49                                                                       | QtBase static library used by QtCore regular expressions. Its compiled JIT code is included.                                           |
+| zlib                            | 1.4                                                                         | QtBase static library used by QtCore, QtGui, and bundled FreeType. The separate Conan zlib package is also 1.4.                        |
+| libwebp                         | 1.6.0                                                                       | Qt Image Formats static library used by deployed `qwebp.dll`.                                                                          |
+| libtiff                         | 4.7.2                                                                       | Qt Image Formats static library used by deployed `qtiff.dll`. TIFF command-line tools are absent.                                      |
+| double-conversion               | 3.4.0                                                                       | QtBase code in QtCore numeric conversion.                                                                                              |
+| MD4C                            | 0.6.0                                                                       | QtBase code in QtGui Markdown text handling.                                                                                           |
+| SQLite                          | 3.54.1                                                                      | QtBase bundled source compiled for Qt tooling. No QtSql runtime or SQLite plugin is deployed.                                          |
+| Public Suffix List              | 2026-05-14 data, libpsl revision `664f3dc85259ec65e30248a61fa1c45b7b0e4c3f` | QtNetwork cookie-domain data.                                                                                                          |
+| TinyCBOR                        | 7.1                                                                         | QtCore CBOR reader and writer implementation.                                                                                          |
+| Emoji Segmenter                 | 0.4.0                                                                       | QtGui Unicode emoji segmentation.                                                                                                      |
+| BLAKE2                          | `ed1974ea83433eba7b2d95c5dcd9ac33cb847913`                                  | QtCore cryptographic hash implementation.                                                                                              |
+| SHA-1, SHA-3, MD4, MD5, SipHash | Qt 6.12.1 source                                                            | QtCore hashing and hash-table implementation. These algorithms have distinct application uses and are not substituted here.            |
+| D3D12 Memory Allocator          | v3.1.0                                                                      | QtGui Windows graphics resource management.                                                                                            |
+| GIF, ICO, ICNS, TGA, WBMP       | Qt 6.12.1 source                                                            | Qt format handlers and their deployed plugins. GIF is Qt's own decoder.                                                                |
+| SVG                             | QtSVG 6.12.1 source                                                         | Deployed SVG image and icon plugins.                                                                                                   |
 
 Qt source trees also contain code for Android, Unix, WebAssembly, and
 other configurations. These are outside the deployed Windows application.

@@ -48,11 +48,13 @@ the default baseline.
    vcpkg install
    ```
 1. Build
+
    ```powershell
    cmake -B build -DCMAKE_TOOLCHAIN_FILE="$Env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_INSTALLED_DIR="$PWD/vcpkg_installed"
    cd build
    cmake --build . --parallel <threads> --config Release
    ```
+
    When using CMD, use `-DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake` to specify the toolchain and `-DVCPKG_INSTALLED_DIR="%CD%/vcpkg_installed"` to reuse the installed dependencies.
    To build with plugins add `-DCHATTERINO_PLUGINS=ON` to `cmake -B build` command.
 
