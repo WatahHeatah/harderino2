@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot, [string] $DependencyRoot)
+param([switch] $RuntimeVerificationCandidate, [switch] $NoLto, [string] $OutputRoot, [string] $DependencyRoot,
+      [ValidateRange(1,128)] [int] $LinkJobs = 1)
 
 $ErrorActionPreference = 'Stop'
 $suffix = if ($RuntimeVerificationCandidate) { '-candidate' } else { '' }
@@ -10,6 +11,7 @@ $miVariant = Get-HardenedVariant -HarfBuzz -Allocator -Candidate:$RuntimeVerific
 $hb = Import-PowerShellDataFile "$PSScriptRoot/HardenedHarfBuzz.psd1"
 $qt = Join-Path $hard "qt-$qtVersion-harfbuzz-$($hb.Version)"
 . "$PSScriptRoot/Toolchain.ps1"
+. "$PSScriptRoot/LinkScheduling.ps1"
 $pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedMimalloc.psd1"
 $mi = Join-Path $hard "mimalloc-v$($pin.Version)"
 $ssl = Join-Path $hard 'openssl-3.5.10'
@@ -24,6 +26,7 @@ if ($LASTEXITCODE -ne 0 -or $communiLink -notmatch '^160000 commit ([0-9a-f]{40}
 $communiRoot = Join-Path $hardenedSources "working/libcommuni-$($Matches[1])"
 New-Item -ItemType Directory -Force $build,$run,$logs | Out-Null
 $saved = Get-ProcessEnvironment
+$nativeBuildLock = Enter-HardenedNativeBuild
 try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
@@ -40,7 +43,7 @@ try {
         "-DMIMALLOC_ROOT=$mi", "-DCHATTERINO_ROOT=$source",
         "-DLIBCOMMUNI_ROOT=$communiRoot",
         "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease",
-        "-DCHATTERINO_BUILD=$output/build/$miVariant")
+        "-DCHATTERINO_BUILD=$output/build/$miVariant") + (Get-HardenedLinkPoolArguments $LinkJobs)
     & $cmake @args 2>&1 | Tee-Object -FilePath "$logs/coverage-configure.log"
     if ($LASTEXITCODE -ne 0) { throw 'Allocator coverage probe configure failed.' }
     & $cmake --build $build --parallel 4 --verbose 2>&1 | Tee-Object -FilePath "$logs/coverage-build.log"
@@ -62,4 +65,8 @@ try {
         & "$run/coverage-probe.exe" 2>&1 | Tee-Object -FilePath "$logs/coverage-runtime.log"
         if ($LASTEXITCODE -ne 0) { throw "Allocator coverage probe failed with $LASTEXITCODE." }
     } finally { Pop-Location }
-} finally { Restore-ProcessEnvironment $saved }
+} finally {
+    $nativeBuildLock.ReleaseMutex()
+    $nativeBuildLock.Dispose()
+    Restore-ProcessEnvironment $saved
+}

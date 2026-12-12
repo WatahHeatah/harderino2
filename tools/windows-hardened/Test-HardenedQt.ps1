@@ -18,6 +18,7 @@ foreach ($module in $testTargets.Keys) {
     $out = Join-Path $qtWork $module
     $targets = $testTargets[$module]
     try {
+        Update-HardenedLinkPool $out $cmake $LinkJobs
         Invoke-DependencyCommand $cmake (@('--build',$out,'--parallel',"$Jobs",'--target') + $targets) "$module-test-build.log"
         Invoke-DependencyCommand $ctest @('--test-dir',$out,'-R',("^($($targets -join '|'))$"),
             '--output-on-failure','--no-tests=error','--parallel','1',

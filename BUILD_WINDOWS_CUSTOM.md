@@ -151,8 +151,31 @@ compiler or linker. MSVC `/GL` archives are toolset-specific.
 & "$hardened\Build-Chatterino.ps1" -Stage Build -HarfBuzzVariant -NoLto
 ```
 
-Full LTCG can increase link time and memory use. Lower `-Jobs` if multiple
-links put pressure on available RAM. The audit records compiler options,
+The custom Ninja builds default to one link job at a time. Set `-LinkJobs 2`
+on `Build-Chatterino.ps1`, `Build-HardenedDependencies.ps1` or
+`Build-Mimalloc.ps1` to permit two concurrent link jobs in a build graph.
+Use the same setting on separate configure and build commands. An existing
+CMake build tree updates its pool in place when needed. The pool does not
+change compiler flags, dependency cache identities, or installed binaries.
+For example:
+
+```powershell
+& "$hardened\Build-Chatterino.ps1" -Stage Build -HarfBuzzVariant -Jobs 6 -LinkJobs 1
+```
+
+`-Jobs` still sets the overall build parallelism, including compile jobs.
+`-LinkJobs` only caps Ninja's link and archive jobs and leaves MSVC's
+internal LTCG threading alone. A single LTCG linker approached 10 GB of
+working set on the verification machine. Increase the link limit only if
+there is enough memory for multiple links plus active compilers.
+
+The hardened scripts also queue separate native build invocations within the
+same Windows session. This covers independent application variants and
+dependency builds. OpenSSL still uses serial NMake for build and install.
+Direct Ninja, NMake, or CMake commands bypass the shared lock, so run those
+sequentially alongside the hardened scripts.
+
+The audit records compiler options,
 recognizes actual MSVC LTO objects and archive members, and checks final
 linker and librarian commands along with the existing PE and runtime checks.
 See the [LTO implementation and verification record](LTO_IMPLEMENTATION.md)

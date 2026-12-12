@@ -4,6 +4,7 @@ param(
     [ValidateSet('Prepare','Configure','Build','Test','All')]
     [string] $Stage = 'All',
     [ValidateRange(1,128)] [int] $Jobs = 4,
+    [ValidateRange(1,128)] [int] $LinkJobs = 1,
     [switch] $NoLto,
     [string] $OutputRoot,
     [string] $DependencyRoot
@@ -13,6 +14,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
+. "$PSScriptRoot/LinkScheduling.ps1"
+$linkPoolArgs = @(Get-HardenedLinkPoolArguments $LinkJobs)
 $pin = Import-PowerShellDataFile "$PSScriptRoot/HardenedMimalloc.psd1"
 $name = "mimalloc-v$($pin.Version)"
 $archive = Join-Path $downloads "hardened/$name.tar"
@@ -71,6 +74,7 @@ if ($Stage -in 'Configure','Build','Test','All') {
         throw 'Working source redirector hash differs from the official pin.'
     }
     $saved = Get-ProcessEnvironment
+    $nativeBuildLock = Enter-HardenedNativeBuild
     try {
         Enter-MsvcEnvironment
         . "$PSScriptRoot/HardenedFlags.ps1"
@@ -91,11 +95,12 @@ if ($Stage -in 'Configure','Build','Test','All') {
                 "-DCMAKE_SHARED_LINKER_FLAGS=$hardLinkerFlags /LARGEADDRESSAWARE",
                 "-DCMAKE_MODULE_LINKER_FLAGS=$hardLinkerFlags /LARGEADDRESSAWARE",
                 '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
-                "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease")
+                "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=$ipoRelease") + $linkPoolArgs
             & $cmake @args 2>&1 | Tee-Object -FilePath "$logs/configure.log"
             if ($LASTEXITCODE -ne 0) { throw 'mimalloc configure failed.' }
         }
         if ($Stage -in 'Build','All') {
+            Update-HardenedLinkPool $build $cmake $LinkJobs
             # The upstream pprof utility is not a CTest target and calls deprecated fopen,
             # which /sdl correctly rejects. Build the shared library and all CTest targets.
             $targets = @('mimalloc','mimalloc-test-api','mimalloc-test-api-fill',
@@ -132,5 +137,9 @@ if ($Stage -in 'Configure','Build','Test','All') {
             & $ctest --test-dir $build --output-on-failure --no-tests=error 2>&1 | Tee-Object -FilePath "$logs/ctest.log"
             if ($LASTEXITCODE -ne 0) { throw 'mimalloc upstream tests failed.' }
         }
-    } finally { Restore-ProcessEnvironment $saved }
+    } finally {
+        $nativeBuildLock.ReleaseMutex()
+        $nativeBuildLock.Dispose()
+        Restore-ProcessEnvironment $saved
+    }
 }

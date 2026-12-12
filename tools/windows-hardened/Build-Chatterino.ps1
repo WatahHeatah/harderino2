@@ -5,6 +5,8 @@ param(
     [string] $Stage = 'All',
     [ValidateRange(1,128)]
     [int] $Jobs = 4,
+    [ValidateRange(1,128)]
+    [int] $LinkJobs = 1,
     [switch] $HarfBuzzVariant,
     [switch] $RuntimeVerificationCandidate,
     [switch] $NoLto,
@@ -18,6 +20,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
+. "$PSScriptRoot/LinkScheduling.ps1"
+$linkPoolArgs = @(Get-HardenedLinkPoolArguments $LinkJobs)
 $variant = Get-HardenedVariant -HarfBuzz:$HarfBuzzVariant -Allocator:$Mimalloc -Candidate:$RuntimeVerificationCandidate
 $packageName = $variant
 $build = if ($BuildDirectory) {
@@ -77,6 +81,7 @@ if (-not (Test-Path "$qtBin/windeployqt.exe")) {
 }
 $Hardened = $true
 $savedEnvironment = Get-ProcessEnvironment
+$nativeBuildLock = Enter-HardenedNativeBuild
 try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
@@ -195,7 +200,7 @@ try {
         }
         if (-not $Mimalloc) { $cmakeArgs += '-DCHATTERINO_HARDENED_MIMALLOC=OFF' }
 
-        $cmakeArgs += '-DSKIP_LUA_DEFINITIONS_GENERATION=ON'
+        $cmakeArgs += $linkPoolArgs + '-DSKIP_LUA_DEFINITIONS_GENERATION=ON'
         Invoke-Checked $cmake $cmakeArgs 'configure.log'
     }
 
@@ -203,11 +208,14 @@ try {
         if ($Mimalloc -and -not ((Get-Content -LiteralPath "$build/CMakeCache.txt" -Raw).Contains('CHATTERINO_HARDENED_MIMALLOC:BOOL=ON'))) {
             throw 'The selected build directory was not configured for secure mimalloc.'
         }
+        Update-HardenedLinkPool $build $cmake $LinkJobs
         Invoke-Checked $cmake @('--build',$build,'--parallel',"$Jobs",'--verbose') 'build.log'
     }
     if ($Stage -in 'Deploy','Test','AstTest','Smoke','Audit','All') {
         . "$PSScriptRoot/Verify-Chatterino.ps1"
     }
 } finally {
+    $nativeBuildLock.ReleaseMutex()
+    $nativeBuildLock.Dispose()
     Restore-ProcessEnvironment $savedEnvironment
 }

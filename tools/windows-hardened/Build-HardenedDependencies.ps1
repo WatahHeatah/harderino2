@@ -5,6 +5,8 @@ param(
     [string] $Stage = 'All',
     [ValidateRange(1,16)]
     [int] $Jobs = 6,
+    [ValidateRange(1,128)]
+    [int] $LinkJobs = 1,
     [switch] $ResumeOpenSsl,
     [switch] $HarfBuzzVariant,
     [switch] $NoLto,
@@ -16,6 +18,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/Paths.ps1"
 . "$PSScriptRoot/Toolchain.ps1"
+. "$PSScriptRoot/LinkScheduling.ps1"
+$linkPoolArgs = @(Get-HardenedLinkPoolArguments $LinkJobs)
 if ($ResumeOpenSsl -and $Stage -ne 'OpenSSL') { throw 'ResumeOpenSsl requires the OpenSSL stage.' }
 if ($HarfBuzzVariant -and $Stage -notin 'HarfBuzz','Qt','QtTest') {
     throw 'HarfBuzzVariant supports only the HarfBuzz, Qt, and QtTest stages.'
@@ -50,6 +54,7 @@ function Invoke-DependencyCommand {
     }
 }
 
+$nativeBuildLock = Enter-HardenedNativeBuild
 try {
     Enter-MsvcEnvironment
     . "$PSScriptRoot/HardenedFlags.ps1"
@@ -93,7 +98,7 @@ try {
             '-DHB_BUILD_VECTOR=OFF','-DHB_BUILD_GPU=OFF','-DHB_BUILD_UTILS=OFF',
             '-DHB_HAVE_FREETYPE=OFF','-DHB_HAVE_GLIB=OFF','-DHB_HAVE_ICU=OFF',
             '-DHB_HAVE_DIRECTWRITE=OFF','-DHB_HAVE_UNISCRIBE=OFF','-DHB_HAVE_GDI=OFF'
-        ) + $hardCmakeFlags
+        ) + $hardCmakeFlags + $linkPoolArgs
         Invoke-DependencyCommand $cmake $hbArgs 'harfbuzz-configure.log'
         Invoke-DependencyCommand $cmake @('--build',$hbBuild,'--parallel',"$Jobs",'--verbose') 'harfbuzz-build.log'
         Invoke-DependencyCommand $cmake @('--install',$hbBuild) 'harfbuzz-install.log'
@@ -109,7 +114,7 @@ try {
         $qtOpts = @(
             "-DCMAKE_MAKE_PROGRAM=$ninja", "-DCMAKE_INSTALL_PREFIX=$qt", '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_TRY_COMPILE_CONFIGURATION=Release',
             '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL'
-        ) + ($hardCmakeFlags | ForEach-Object {
+        ) + $linkPoolArgs + ($hardCmakeFlags | ForEach-Object {
             if ($_ -match '^-DCMAKE_(EXE|SHARED|MODULE)_LINKER_FLAGS=') { "$_ /LARGEADDRESSAWARE" } else { $_ }
         })
         foreach ($module in 'qtbase','qtsvg','qtimageformats') {
@@ -146,5 +151,7 @@ try {
         . "$PSScriptRoot/Test-HardenedConan.ps1"
     }
 } finally {
+    $nativeBuildLock.ReleaseMutex()
+    $nativeBuildLock.Dispose()
     Restore-ProcessEnvironment $previousEnvironment
 }

@@ -33,7 +33,11 @@ if ($Stage -in 'Conan','All' -or ($Stage -eq 'OpenSSL' -and
         "tools.build:cxxflags=$compileOptions"
         "tools.build:exelinkflags=$linkOptions"
         "tools.build:sharedlinkflags=$linkOptions"
-        ('tools.cmake.cmaketoolchain:extra_variables={"CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE":"' + $ipoRelease + '"}')
+        ('tools.cmake.cmaketoolchain:extra_variables=' + (ConvertTo-Json -Compress -InputObject @{
+            CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE = $ipoRelease
+            CMAKE_JOB_POOLS = "harderino_link=$LinkJobs"
+            CMAKE_JOB_POOL_LINK = 'harderino_link'
+        }))
     ) | Set-Content $profile
     foreach ($recipe in 'boost','hunspell') {
         Invoke-DependencyCommand $conan @('export',"$source/tools/conan/$recipe") "conan-export-$recipe.log"
