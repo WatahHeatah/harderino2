@@ -24,7 +24,7 @@ git submodule update --init --recursive
 .\tools\windows-hardened\Build-Chatterino.ps1 -Stage All -HarfBuzzVariant -Mimalloc -Jobs 6
 ```
 
-The [LTO implementation record](../LTO_IMPLEMENTATION.md) documents verification of the serviced variant. The [redistributable limitation](TOOLCHAIN_MODERNIZATION.md#official-runtime-support) applies. Use the explicit `-RuntimeVerificationCandidate` option for local verification only while the limitation remains. The probe and comparison scripts accept the same candidate option. Use `-NoLto` consistently on dependency, application, and verification commands to select the non-LTO cache and outputs.
+The [LTO implementation record](LTO_IMPLEMENTATION.md) documents verification of the serviced variant. The [redistributable limitation](TOOLCHAIN_MODERNIZATION.md#official-runtime-support) applies. Use the explicit `-RuntimeVerificationCandidate` option for local verification only while the limitation remains. The probe and comparison scripts accept the same candidate option. Use `-NoLto` consistently on dependency, application, and verification commands to select the non-LTO cache and outputs.
 
 Use matching `-OutputRoot` and `-DependencyRoot` values on both commands if the source worktree is separate from the dependency workspace. The second command builds, deploys, runs Chatterino CTest and EventSub tests, performs portable startup and runtime checks, and audits the binary and compiler commands. Individual stages are `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, and `Audit`.
 

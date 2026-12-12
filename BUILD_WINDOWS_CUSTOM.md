@@ -178,7 +178,7 @@ sequentially alongside the hardened scripts.
 The audit records compiler options,
 recognizes actual MSVC LTO objects and archive members, and checks final
 linker and librarian commands along with the existing PE and runtime checks.
-See the [LTO implementation and verification record](LTO_IMPLEMENTATION.md)
+See the [LTO implementation and verification record](docs/LTO_IMPLEMENTATION.md)
 for component coverage, evidence and limitations.
 
 ## Dependency management
@@ -378,7 +378,7 @@ cleanup commands that could remove settings or shared caches.
 ## Known limitations
 
 - For the integrated LTO and allocator verification status, see the
-  [LTO implementation record](LTO_IMPLEMENTATION.md).
+  [LTO implementation record](docs/LTO_IMPLEMENTATION.md).
 - The 37032 compiler and 37029 redistributable pairing remains unresolved.
   Candidate results alone cannot establish supported deployment.
 - The official mimalloc redirector carries the component-specific metadata

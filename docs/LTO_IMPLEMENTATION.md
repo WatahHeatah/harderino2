@@ -61,7 +61,7 @@ Conan and vcpkg workflows are unaffected.
 ## Narrow MSVC LTO exceptions
 
 QtBase 6.12.1 receives two hash-pinned patches through the existing
-[dependency patch manifest](tools/windows-hardened/patches/qtbase-6.12.1.json).
+[dependency patch manifest](../tools/windows-hardened/patches/qtbase-6.12.1.json).
 The source archive and pristine extracted tree remain unchanged. The patches
 apply only in MSVC Release IPO builds.
 
