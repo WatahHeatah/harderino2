@@ -1,7 +1,6 @@
 # Called by the hardened Deploy and Audit stages after packaging.
 $dumpbin = (Get-Command dumpbin.exe).Source
 $binaryLogs = Join-Path $logs 'dumpbin'
-$symbols = Join-Path $output "symbols/$packageName"
 New-Item -ItemType Directory -Force $binaryLogs,$symbols | Out-Null
 
 function Get-LoadConfigCount {
@@ -28,12 +27,22 @@ $coverage = foreach ($image in $images) {
     }
     $feat = [regex]::Match($report,'C/C\+\+=(\d+), /GS=(\d+), /sdl=(\d+), guardN=(\d+)')
     $pdb = [regex]::Match($report,'(?m)Format: RSDS, (\{[^}]+\}), (\d+), ([^\r\n]+\.pdb)')
+    $symbolRelative = $null
     if ($origin -notin 'Microsoft redistributable','Official mimalloc redirector' -and $pdb.Success) {
         $pdbPath = $pdb.Groups[3].Value
+        if ($origin -eq 'OpenSSL') {
+            # Its installed PDB was captured alongside the DLL. A later build may have
+            # advanced the age of the PDB at the original compiler output path.
+            $pdbPath = Join-Path "$ssl/bin" ([IO.Path]::GetFileName($pdbPath))
+        }
         $pdbDir = Join-Path $symbols (Split-Path -Parent $relative)
         New-Item -ItemType Directory -Force $pdbDir | Out-Null
         if (-not (Test-Path -LiteralPath $pdbPath -PathType Leaf)) { throw "Missing linked PDB for $relative at $pdbPath." }
+        Invoke-Checked $python @("$PSScriptRoot/check_pdb_identity.py",$pdbPath,
+            $pdb.Groups[1].Value,$pdb.Groups[2].Value)
         Copy-Item -LiteralPath $pdbPath -Destination $pdbDir -Force
+        $symbolRelative = [IO.Path]::GetRelativePath($symbols,
+            (Join-Path $pdbDir ([IO.Path]::GetFileName($pdbPath)))).Replace('\','/')
     }
     [pscustomobject]@{
         Image = $relative
@@ -57,6 +66,7 @@ $coverage = foreach ($image in $images) {
         GSObjects = $feat.Groups[2].Value
         SDLObjects = $feat.Groups[3].Value
         GuardObjects = $feat.Groups[4].Value
+        Symbol = $symbolRelative
         PdbGuid = $pdb.Groups[1].Value
         PdbAge = $pdb.Groups[2].Value
         SHA256 = (Get-FileHash -LiteralPath $image.FullName).Hash

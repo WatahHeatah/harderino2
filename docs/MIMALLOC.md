@@ -26,7 +26,7 @@ git submodule update --init --recursive
 
 The [LTO implementation record](LTO_IMPLEMENTATION.md) documents verification of the serviced variant. Follow the [redistributable policy](../BUILD_WINDOWS_CUSTOM.md#visual-c-redistributable) and use `-RuntimeVerificationCandidate` for the documented servicing mismatch. The probe and comparison scripts accept the same switch. Use `-NoLto` consistently on dependency, application, and verification commands to select the non-LTO cache and outputs.
 
-Use matching `-OutputRoot` and `-DependencyRoot` values on both commands if the source worktree is separate from the dependency workspace. The second command builds, deploys, runs Chatterino CTest and EventSub tests, performs portable startup and runtime checks, and audits the binary and compiler commands. Individual stages are `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, and `Audit`.
+Use matching `-OutputRoot` and `-DependencyRoot` values on both commands if the source worktree is separate from the dependency workspace. The second command builds, deploys, runs Chatterino CTest and EventSub tests, performs portable startup and runtime checks, and audits the binary and compiler commands. Individual stages are `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, `Audit`, and `Promote`.
 
 `Probe-Mimalloc.ps1` builds and runs the controlled ownership fixture against the packaged libraries. `Probe-MimallocFailure.ps1` confirms that disabling redirection prevents startup. `Compare-Mimalloc.ps1` records paired startup and idle memory measurements against the existing Segment Heap deployment. These probes use isolated directories and do not access existing portable settings.
 

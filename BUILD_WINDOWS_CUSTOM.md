@@ -39,7 +39,7 @@ building. When the official x64 redistributable meets the version requirement
 below, package and verify the build with the same variant options.
 
 ```powershell
-foreach ($stage in 'Deploy', 'Test', 'AstTest', 'Smoke', 'Audit') {
+foreach ($stage in 'Deploy', 'Test', 'AstTest', 'Smoke', 'Audit', 'Promote') {
     & "$hardened\Build-Chatterino.ps1" -Stage $stage @variant
 }
 ```
@@ -73,7 +73,7 @@ and permanent `PATH` changes are unnecessary. See the
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Initialize-Tools.ps1](tools/windows-hardened/Initialize-Tools.ps1)                     | Initializes tools and test fixtures. Accepts `-OutputRoot` and `-DependencyRoot`.                                                                                                                                                                                                                                                           |
 | [Build-HardenedDependencies.ps1](tools/windows-hardened/Build-HardenedDependencies.ps1) | `Conan`, `OpenSSL`, `OpenSSLTest`, `Qt`, `QtTest`, `ConanTest`, `HarfBuzz`, or `All` (default). `-Jobs` defaults to 6 (1–16). `-HarfBuzzVariant` is valid with `HarfBuzz`, `Qt`, and `QtTest` and required for `HarfBuzz`. `-ResumeOpenSsl` is valid with `OpenSSL` for resuming its existing build. OpenSSL compilation uses serial NMake. |
-| [Build-Chatterino.ps1](tools/windows-hardened/Build-Chatterino.ps1)                     | `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, `Audit`, or `All` (default). `-Jobs` defaults to 4 (1–128). Select `-HarfBuzzVariant`, `-Mimalloc`, or `-RuntimeVerificationCandidate` as needed. `-BuildDirectory` overrides the application build directory.                                                                  |
+| [Build-Chatterino.ps1](tools/windows-hardened/Build-Chatterino.ps1)                     | `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, `Audit`, `Promote`, or `All` (default). `-Jobs` defaults to 4 (1–128). Select `-HarfBuzzVariant`, `-Mimalloc`, or `-RuntimeVerificationCandidate` as needed. `-BuildDirectory` overrides the application build directory.                                                                  |
 
 The dependency `All` stage builds Conan dependencies, OpenSSL and its tests,
 and Qt with bundled HarfBuzz. Use the explicit `Qt -HarfBuzzVariant` stage
@@ -316,13 +316,31 @@ pass `-RuntimeVerificationCandidate` to both for a candidate package.
 
 ## Deployment and debugging
 
-Use `Deploy` to stage the portable directory. The script uses the pinned
-Qt build's `windeployqt` to collect Qt libraries and plugins, checks the
-packaged `libssl-3-x64.dll` and `libcrypto-3-x64.dll`, deploys the official
-app-local Microsoft runtime, and writes a relative `qt.conf`. Keep the DLLs,
-plugin subdirectories, and configuration file alongside the executable when
-moving the package. The Windows-only import and smoke checks verify that the
-development environment is unnecessary at runtime.
+Run `Deploy`, `Smoke`, and `Promote` in that order with the same build
+options. `All` runs the complete sequence, including the normal tests and
+audits. Deploy assembles a fresh directory with the executable, pinned
+OpenSSL and optional allocator, Qt libraries and plugins, official app-local
+Microsoft runtime, and distribution license notices. Keep `qt.conf` next to
+the executable for local plugin lookup. The `modes` file contains the
+single line `portable` and enables portable mode on normal launch.
+
+The scripts record permitted paths, sizes and SHA-256 hashes outside the
+package. Smoke and the allocator GUI helpers run from disposable copies with
+separate portable data roots. Fixtures and logs stay outside the package.
+Pass `-KeepVerificationRun` to keep a run directory for debugging. For a
+standalone diagnostic, use
+[Test-PortableStartup.ps1](tools/windows-hardened/Test-PortableStartup.ps1)
+with the staged or final package, its CSV manifest, and a separate
+`-RunParent`. Never use the staging package or clean distribution as a
+diagnostic launch directory.
+
+Promote requires a successful smoke check for the staged manifest. It
+revalidates files and directories, then copies only the approved file set.
+Unexpected files, changed hashes, reparse points and empty runtime
+directories fail validation. If the deployment or symbol directory already
+exists, select a new `-PackageName`, using it consistently for the package
+stages. Clean package creation leaves existing portable data alone. Upgrade
+an existing user installation separately, with its data preserved.
 
 Launch the default-output external HarfBuzz package from the repository root
 after deployment.

@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Configure','Build','Deploy','Test','AstTest','Smoke','Audit','All')]
+    [ValidateSet('Configure','Build','Deploy','Test','AstTest','Smoke','Audit','Promote','All')]
     [string] $Stage = 'All',
     [ValidateRange(1,128)]
     [int] $Jobs = 4,
@@ -13,6 +13,9 @@ param(
     [string] $OutputRoot,
     [string] $DependencyRoot,
     [string] $BuildDirectory,
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]*$')]
+    [string] $PackageName,
+    [switch] $KeepVerificationRun,
     [switch] $Mimalloc
 )
 
@@ -23,14 +26,15 @@ $PSNativeCommandUseErrorActionPreference = $false
 . "$PSScriptRoot/LinkScheduling.ps1"
 $linkPoolArgs = @(Get-HardenedLinkPoolArguments $LinkJobs)
 $variant = Get-HardenedVariant -HarfBuzz:$HarfBuzzVariant -Allocator:$Mimalloc -Candidate:$RuntimeVerificationCandidate
-$packageName = $variant
+if (-not $PackageName) { $PackageName = $variant }
 $build = if ($BuildDirectory) {
     [IO.Path]::GetFullPath($BuildDirectory, (Get-Location).Path)
 } else {
     Join-Path $output "build/$variant"
 }
-$deploy = Join-Path $output "dist/$variant"
-$logs = Join-Path $output "logs/$variant"
+$deploymentDestination = Join-Path $output "dist/$PackageName"
+$symbolDestination = Join-Path $output "symbols/$PackageName"
+$logs = Join-Path $output "logs/$PackageName"
 New-Item -ItemType Directory -Force $build,$logs | Out-Null
 $toolchainMarker = Join-Path $build '.native-toolchain'
 if (Test-Path -LiteralPath $toolchainMarker) {
@@ -131,6 +135,10 @@ try {
         Copy-Item -LiteralPath "$mimallocRoot/bin/mimalloc-secure.dll","$mimallocRoot/bin/mimalloc-redirect.dll" `
             -Destination "$build/bin" -Force
     }
+    if ($Stage -in 'Deploy','All' -and
+            ((Test-Path -LiteralPath $deploymentDestination) -or (Test-Path -LiteralPath $symbolDestination))) {
+        throw 'Package or symbol destination already exists. Select a new -PackageName.'
+    }
     if ($Stage -in 'Configure','All') {
         $installedQtVersion = & "$qtBin/qmake.exe" -query QT_VERSION
         if ($LASTEXITCODE -ne 0 -or $installedQtVersion -ne $qtVersion) {
@@ -211,7 +219,7 @@ try {
         Update-HardenedLinkPool $build $cmake $LinkJobs
         Invoke-Checked $cmake @('--build',$build,'--parallel',"$Jobs",'--verbose') 'build.log'
     }
-    if ($Stage -in 'Deploy','Test','AstTest','Smoke','Audit','All') {
+    if ($Stage -in 'Deploy','Test','AstTest','Smoke','Audit','Promote','All') {
         . "$PSScriptRoot/Verify-Chatterino.ps1"
     }
 } finally {

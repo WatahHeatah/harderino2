@@ -70,8 +70,11 @@ Use the latest officially available stable Microsoft x64 redistributable. The de
 
 The application stage configures Release, compiles, deploys, runs CTest and
 EventSub pytest, starts a temporary portable copy, and audits the package.
-Use `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, and `Audit`
-for individual steps. The local fixture suite binds loopback ports 9050–9052.
+Use `Configure`, `Build`, `Deploy`, `Test`, `AstTest`, `Smoke`, `Audit`, and `Promote`
+for individual steps. Run Deploy, Smoke and Promote in order to deliver a
+package from existing build outputs. See the [clean portable deployment
+workflow](../../BUILD_WINDOWS_CUSTOM.md#deployment-and-debugging) for the
+manifest, disposable verification and output naming options. The local fixture suite binds loopback ports 9050–9052.
 The portable run requires an interactive Windows desktop. Run the test and smoke
 stages separately from other processes using those ports.
 
