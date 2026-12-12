@@ -166,9 +166,7 @@ this servicing pair in the sources checked.
 The local runtime candidate uses the signed x64 OneCore CRT from
 VCToolsRedistDir. The compiler's private runtime copies are separate.
 Regular deployment checks the verified compiler's version against the
-redistributable and fails if its CRT is older. The candidate option is
-for local testing in separate output directories. Public support for
-the available 37029 runtime with the 37032 compiler remains unconfirmed.
+redistributable and fails if its CRT is older. Use the candidate switch for verification under the [current Harderino policy](../BUILD_WINDOWS_CUSTOM.md#visual-c-redistributable). That policy accepts this pairing for local use after verification passes. Microsoft support for the pairing remains unconfirmed.
 
 [Microsoft C++ binary compatibility](https://learn.microsoft.com/en-us/cpp/porting/binary-compat-2015-2017)
 · [Microsoft redistributable downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
@@ -288,7 +286,4 @@ The final source diff from Stage 5 contains build scripts and
 documentation only. The earlier Stage 2 through Stage 5 dependency
 inventories remain authoritative for the unaffected versions and pins.
 
-The candidate passed the listed local verification. Integration as a
-verified release remains blocked until an official x64 CRT meets the
-compiler support requirement or Microsoft confirms support for the
-specific 37032 compiler and 37029 redistributable pairing.
+The servicing candidate passed the listed local verification. The [current Harderino policy](../BUILD_WINDOWS_CUSTOM.md#visual-c-redistributable) governs local acceptance of this pairing.

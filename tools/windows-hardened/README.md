@@ -66,12 +66,7 @@ ordinary hardened and upstream build paths do not acquire external HarfBuzz.
 The variant deploys under `.hardened/dist/master-hardened-lto/`
 with private symbols under the corresponding `.hardened/symbols/` directory.
 
-Deployment requires an official Microsoft x64 redistributable at least as
-recent as the compiler tools. The installer included with Visual Studio
-18.13.0 on the verification host supplied 14.52.37029. Use
-`-RuntimeVerificationCandidate` only for local tests of this pairing.
-It places the executable, private symbols, and logs under names ending in
-`-candidate` and records the signed app-local CRT files and their hashes.
+Use the latest officially available stable Microsoft x64 redistributable. The default script gate requires a runtime at least as new as the build tools. For the documented 37032 toolchain and 37029 runtime pairing, use the [verification workflow](../../BUILD_WINDOWS_CUSTOM.md#visual-c-redistributable). The script verifies provenance, signatures and hashes. Harderino accepts the pairing for local use after the normal runtime and dependency checks pass.
 
 The application stage configures Release, compiles, deploys, runs CTest and
 EventSub pytest, starts a temporary portable copy, and audits the package.

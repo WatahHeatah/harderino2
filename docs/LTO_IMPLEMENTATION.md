@@ -170,6 +170,4 @@ isolated LTO-versus-non-LTO memory comparison. Full LTCG needs substantial
 additional link time and memory headroom; `-Jobs` can limit concurrency.
 
 Both packages use signed Microsoft runtime DLLs version 14.52.37029.0, while
-the compiler and linker are serviced to 37032. The existing redistributable
-compatibility question remains unresolved; these are candidate deployments,
-not approved standalone binaries. This limitation is independent of LTO.
+the compiler and linker are serviced to 37032. The original verification packages were staged with the candidate suffix. The [current Harderino policy](../BUILD_WINDOWS_CUSTOM.md#visual-c-redistributable) accepts this pairing for local use after verification passes. Microsoft support for the pairing remains unconfirmed.

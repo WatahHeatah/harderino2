@@ -338,24 +338,33 @@ exact executable and DLL build you are debugging.
 
 ### Visual C++ redistributable
 
-Normal packaging requires an official Visual Studio x64 OneCore redistributable
-at least as recent as `14.52.37032.0`. The script verifies the packaged
-Microsoft signatures, compares hashes with the redistributable originals and
-records versions, sources and hashes in `redistributable.csv`.
+Use the latest officially available stable [Microsoft x64 Visual C++
+Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Package the official x64 OneCore CRT from the Visual Studio redistributable
+directory. Do not substitute runtime DLLs from the compiler directory. The
+deployment script verifies Microsoft signatures and compares SHA-256 hashes
+against the redistributable originals. Keep `redistributable.csv` and
+`runtime-redistributable.csv` as a record of DLL versions, sources, signatures,
+hashes and the runtime modules actually loaded. Run the normal smoke and DLL
+dependency checks before accepting a deployment.
 
-The previously observed redistributable was `14.52.37029`. Support for that
-pairing with the 37032 compiler remains unconfirmed. For local compatibility
-testing only, configure, build and verify a separately named candidate.
+Harderino accepts the signed `14.52.37029.0` runtime with MSVC
+`19.52.37032` and linker `14.52.37032` after those checks pass. Record the
+servicing difference. Microsoft calls for a redistributable at least as new
+as the build tools, and official support for this pairing remains unconfirmed.
+
+The script still enforces its version gate by default. Use
+`-RuntimeVerificationCandidate` consistently across the application stages
+when packaging and verifying this pairing with the existing scripts.
 
 ```powershell
 & "$hardened\Build-Chatterino.ps1" -Stage All -HarfBuzzVariant -RuntimeVerificationCandidate
 ```
 
-Use the candidate switch consistently across application stages. It changes the
-output variant and permits the older official runtime for local testing.
-Candidate packaging still checks CRT provenance and runs the requested audits.
-Treat these packages as local verification artifacts. See the
-[official runtime support record](docs/TOOLCHAIN_MODERNIZATION.md#official-runtime-support).
+The switch adds `-candidate` to the output names and retains the provenance
+and runtime checks. After reviewing the recorded results, an accepted local
+deployment and its matching private symbols can be renamed together. Keep
+the verification logs with their original staging names.
 
 ## Cleaning and rebuilding
 
@@ -379,8 +388,7 @@ cleanup commands that could remove settings or shared caches.
 
 - For the integrated LTO and allocator verification status, see the
   [LTO implementation record](docs/LTO_IMPLEMENTATION.md).
-- The 37032 compiler and 37029 redistributable pairing remains unresolved.
-  Candidate results alone cannot establish supported deployment.
+- Microsoft support for the 37032 toolchain and 37029 redistributable pairing remains unconfirmed.
 - The official mimalloc redirector carries the component-specific metadata
   exceptions above, and allocator coverage is limited to eligible allocation
   paths. Prior probe coverage does not establish comprehensive process coverage.
