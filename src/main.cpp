@@ -32,21 +32,95 @@
 #include <QStringList>
 #ifdef Q_OS_WIN
 #    include <shobjidl_core.h>
+#    include <windows.h>
 #    ifdef CHATTERINO_HARDENED_MIMALLOC
 #        include <mimalloc.h>
-#        include <windows.h>
 #    endif
 #endif
 
 #include <cstdio>
+#include <cwchar>
 #include <iostream>
+#include <iterator>
 #include <memory>
 
 using namespace chatterino;
 
+#ifdef Q_OS_WIN
+namespace {
+
+bool acgStartupError(const wchar_t *stage, DWORD error, DWORD flags)
+{
+    wchar_t message[512]{};
+    std::swprintf(
+        message, std::size(message),
+        L"Chatterino could not enable strict Windows Arbitrary Code Guard.\n\n"
+        L"Stage: %ls\nPolicy flags: 0x%08lX\nWin32 error: %lu\n\n"
+        L"Chatterino will close instead of running without this mitigation.",
+        stage, flags, error);
+    OutputDebugStringW(message);
+    std::fwprintf(stderr, L"%ls\n", message);
+    MessageBoxW(nullptr, message, L"Chatterino startup security",
+                MB_OK | MB_ICONERROR);
+    return false;
+}
+
+bool enableStrictAcg()
+{
+    PROCESS_MITIGATION_DYNAMIC_CODE_POLICY current{};
+    if (!GetProcessMitigationPolicy(GetCurrentProcess(),
+                                    ProcessDynamicCodePolicy, &current,
+                                    sizeof(current)))
+    {
+        return acgStartupError(L"Read existing policy", GetLastError(), 0);
+    }
+
+    constexpr DWORD STRICT_ACG = 0x00000001;
+    if (current.Flags == STRICT_ACG)
+    {
+        return true;  // Already enforced by the process launcher.
+    }
+    if (current.AllowThreadOptOut || current.AllowRemoteDowngrade)
+    {
+        return acgStartupError(L"Incompatible existing policy", 0,
+                               current.Flags);
+    }
+
+    PROCESS_MITIGATION_DYNAMIC_CODE_POLICY requested{};
+    requested.ProhibitDynamicCode = 1;
+    if (!SetProcessMitigationPolicy(ProcessDynamicCodePolicy, &requested,
+                                    sizeof(requested)))
+    {
+        return acgStartupError(L"SetProcessMitigationPolicy", GetLastError(),
+                               current.Flags);
+    }
+
+    PROCESS_MITIGATION_DYNAMIC_CODE_POLICY effective{};
+    if (!GetProcessMitigationPolicy(GetCurrentProcess(),
+                                    ProcessDynamicCodePolicy, &effective,
+                                    sizeof(effective)))
+    {
+        return acgStartupError(L"Verify effective policy", GetLastError(),
+                               current.Flags);
+    }
+    if (effective.Flags != STRICT_ACG)
+    {
+        return acgStartupError(L"Unexpected effective policy", 0,
+                               effective.Flags);
+    }
+    return true;
+}
+
+}  // namespace
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef Q_OS_WIN
+    if (!enableStrictAcg())
+    {
+        return 1;
+    }
     // Qt's regular-expression JIT is incompatible with Windows ACG.
     qputenv("QT_ENABLE_REGEXP_JIT", "0");
 #endif
