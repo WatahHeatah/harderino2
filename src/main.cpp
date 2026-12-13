@@ -46,6 +46,10 @@ using namespace chatterino;
 
 int main(int argc, char **argv)
 {
+#ifdef Q_OS_WIN
+    // Qt's regular-expression JIT is incompatible with Windows ACG.
+    qputenv("QT_ENABLE_REGEXP_JIT", "0");
+#endif
 #ifdef CHATTERINO_HARDENED_MIMALLOC
     if (mi_version() != 30702 || !mi_is_redirected())
     {
